@@ -1,0 +1,91 @@
+////////////////////////////////////////////////////////////////////////////////////////////
+//   Copyright (C) ...,2025,2026... by Serge Lussier
+//   serge.lussier@oldbitsnbytes.club / lussier.serge@gmail.com
+//   ----------------------------------------------------------------------------------
+//   Unless otherwise specified, all Codes and files in this project is written
+//   by the author and owned by the author (Serge Lussier), unless otherwise specified.
+//   ----------------------------------------------------------------------------------
+//   Copyrights from authors other than Serge Lussier also apply here.
+//   Open source FREE licences also apply to the code from the author (Serge Lussier)
+//   ----------------------------------------------------------------------------------
+//   Usual GNU FREE GPL-1,2, MIT... or whatever -  apply to this project.
+//   ----------------------------------------------------------------------------------
+//   NOTE : All source code that I am the only author, I reserve for myself, the rights to
+//   make it to restricted private license.
+////////////////////////////////////////////////////////////////////////////////////////////
+//------------------------------------------------------------------------------------------
+
+
+#pragma once
+#include <sl/tui/tcio/tcell.h>
+#include <sl/tui/rect.h>
+#include <memory>
+
+namespace sl::tui {
+
+struct  canvas {
+    tcell::string   buffer{};
+    int             width{0};
+    int             height{0};
+    using shared = std::shared_ptr<canvas>;
+    tcell::iterator ptr{};
+    tcell::iterator end{};    ///< Véritablement le dernier tcell valide dans le buffer.
+
+    color::pair     colors{color::White,color::Black};
+
+    canvas() = default;
+    ~canvas();
+    canvas(point _dimensions, color::pair _colors);
+
+    std::string line(int _line);
+    std::string line(int _line, int _start_offset, int _end_offset);
+
+    struct painter {
+        color::pair colors{};
+        rect        geometry{};
+        tcell::iterator ptr{};
+        tcell::iterator end{};
+        canvas*     dc{};
+        tcell       cellattr{}; ///< Attributs courants de la cellule ( couleurs et style. )
+
+        painter()=default;
+        painter(canvas* _dc, rect _rect, color::pair _colors): dc(_dc), geometry(_rect), colors(_colors) {
+            ptr = dc->buffer.begin() + geometry.a.x + geometry.a.y * dc->width;
+            end = ptr + geometry.width * geometry.height;
+        }
+
+        #pragma region drawing
+        painter& clear();
+        painter& home();
+
+        painter& operator << (const tcell& _cell);
+        painter& operator << (const tcell::string& _str);
+        painter& operator << (const char* _str);
+        painter& operator << (const std::string& _str);
+        painter& operator << (const std::string_view& _str);
+        painter& operator << (color::value _color);
+        painter& operator << (color::pair _colors);
+        painter& operator << (grapheme::value _tag);
+        painter& operator << (border_glyphes_set::index _frame);
+        painter& operator << (point _pt);       ///< Positionnement &agrave; la valeur de _pt ( en local, assign&eacute; au cursor du rectangle ).
+        painter& operator << (rect _rect);      ///< Dessiner un cadre (tux:boxes) dont les dimensions sont données par _rect.
+        std::pair<rem::code, tcell::iterator> operator [](point _pt); ///< 'peek' indépendant du positionnement interne.
+        #pragma endregion drawing
+        bool operator ++();
+        bool operator ++(int);
+        bool operator --();
+        bool operator --(int);
+        tcell::iterator at(point _pt);
+
+    };
+
+    rem::code allocate();
+    rem::code resize(int _wh);
+    std::pair<rem::code,painter&> new_painter(rect _dims);
+    rem::code   release_painter(painter& _painter);
+    tcell::iterator operator [](point _pt);
+    tcell::iterator at(point _pt);
+    std::vector<rect> dirty_areas{};
+
+};
+} // namespace sl::tui

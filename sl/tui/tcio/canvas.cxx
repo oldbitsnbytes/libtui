@@ -1,0 +1,167 @@
+//
+// Created by bretzelus on 2026-07-15.
+//
+
+#include <sl/tui/tcio/canvas.h>
+
+
+
+
+namespace sl::tui {
+canvas::~canvas() {
+    buffer.clear();
+}
+
+canvas::canvas(point _dimensions, color::pair _colors): width(_dimensions.x), height(_dimensions.y), colors(_colors) {
+    buffer.resize(width * height);
+    std::fill(buffer.begin(), buffer.end(), tcell{' '} << colors);
+}
+
+std::string canvas::line(int _line) {
+    if (_line < 0 || _line >= height) {
+        log::error << rem::this_location() << " - line number " << color::HotPink4 << _line << color::R << " is out of range" << log::eol;
+        return "";
+    }
+
+    std::string s;
+    auto p = at({0,_line});
+    auto current_colors = p->colors();
+    s += color::ansi::pair(current_colors);
+    for (int x = 0; x < width; ++x) {
+        auto cell_colors = p->colors();
+        if (cell_colors != current_colors) {
+            if (current_colors.Fg != cell_colors.Fg) {
+                s+= color::ansi::fg(cell_colors.Fg);
+            }
+            if (current_colors.Bg != cell_colors.Bg) {
+                s+= color::ansi::bg(cell_colors.Bg);
+            }
+            current_colors = cell_colors;
+        }
+        s += **p++;
+        if (p->is_skip()) { ++p; ++x; continue; }
+    }
+    s += "\x1b[0m";
+    return s;
+}
+
+std::string canvas::line(int _line, int _start_offset, int _end_offset) {
+    if (_line < 0 || _line >= height) {
+        log::error << rem::this_location() << " - line number " << color::HotPink4 << _line << color::R << " is out of range" << log::eol;
+        return "";
+    }
+
+    if (_start_offset < 0 || _start_offset >= width) {
+        log::error << rem::this_location() << " - start offset " << color::HotPink4 << _start_offset << color::R << " is out of range" << log::eol;
+        return "";
+    }
+    if (_end_offset < 0 || _end_offset >= width) {
+        log::error << rem::this_location() << " - end offset " << color::HotPink4 << _end_offset << color::R << " is out of range" << log::eol;
+        return "";
+    }
+    if (_start_offset > _end_offset) {
+        log::error << rem::this_location() << " - start offset " << color::HotPink4 << _start_offset << color::R << " is greater than end offset " << color::HotPink4 << _end_offset << color::R << log::eol;
+        return "";
+    }
+    if (_end_offset > width) {
+        log::error << rem::this_location() << " - end offset " << color::HotPink4 << _end_offset << color::R << " is greater than width " << color::HotPink4 << width << color::R << log::eol;
+        return "";
+    }
+    auto p = at({_start_offset,_line});
+    auto current_colors = p->colors();
+    std::string s;
+    s += color::ansi::pair(current_colors);
+    for (int x = _start_offset; x <= _end_offset; ++x) {
+        auto cell_colors = p->colors();
+        if (cell_colors != current_colors) {
+            if (current_colors.Fg != cell_colors.Fg) {
+                s+= color::ansi::fg(cell_colors.Fg);
+            }
+            if (current_colors.Bg != cell_colors.Bg) {
+                s+= color::ansi::bg(cell_colors.Bg);
+            }
+            current_colors = cell_colors;
+        }
+        s += **p++;
+        if (p->is_skip()) { ++p; ++x; continue; }
+    }
+    s += "\x1b[0m";
+    return s;
+}
+
+
+rem::code canvas::allocate() {
+    buffer.resize(width * height);
+    std::fill(buffer.begin(), buffer.end(), tcell{' '} << colors);
+
+    return rem::code::Ok;
+}
+
+
+rem::code canvas::resize(int _wh) {
+    buffer.resize(width * height);
+    std::fill(buffer.begin(), buffer.end(), tcell{' '} << colors);
+    return rem::code::Ok;
+}
+
+
+/**
+ * Creates a new `painter` object for a canvas with the specified dimensions, and
+ * returns a pair consisting of a status code and a reference to the created painter.
+ * If the provided dimensions are out of bounds, they are adjusted to fit within
+ * the bounds of the canvas, and the corresponding status code is updated accordingly.
+ *
+ * @param _dims A `rect` object representing the desired dimensions for the painter.
+ *              If the dimensions are invalid or out of bounds, they will be adjusted
+ *              to fit within the canvas's dimensions.
+ * @return A pair containing:
+ *         - A status code of type `rem::code` indicating the outcome of the operation.
+ *           This can be `rem::code::Accepted` if the operation is successful, or
+ *           `rem::code::Oob` if the provided dimensions were out of bounds and adjusted.
+ *         - A reference to the newly created `painter` object.
+ */
+std::pair<rem::code,canvas::painter &>  canvas::new_painter(rect _dims) {
+    rect r = rect{0,0,width,height};
+    rem::code c = rem::code::Accepted;
+    if (_dims ) {
+        _dims = r & _dims;
+        if (!_dims) {
+            _dims=r;
+            c = rem::code::Oob;
+        }
+    }
+    painter* p = new painter(this,_dims,colors);
+    return {c, *p};
+}
+
+/**
+ * Releases a `painter` object that is no longer needed and updates the canvas's
+ * list of dirty areas to include the geometry of the released painter object.
+ * The geometry of the painter is added to the dirty areas, which represent
+ * portions of the canvas that have been modified and may require
+ * further processing or refreshing. Finally, the painter object is deallocated.
+ *
+ * @param _painter A reference to the `painter` object to be released. The geometry
+ *             of this painter is added to the list of dirty areas and the painter
+ *             is subsequently deallocated.
+ * @return A status code of type `rem::code` indicating the success of the operation.
+ *         This method typically returns `rem::code::Ok`.
+ */
+rem::code canvas::release_painter(painter &_painter) {
+    //@todo Union dirty_areas.back() with _painter's geometry if the distance is enough small between the two.
+    //...
+    dirty_areas.push_back(_painter.geometry);
+    delete &_painter; // Yeah, new + delete heap overloaded operations.
+    return rem::code::Ok;
+}
+
+tcell::iterator canvas::operator[](point _pt) {
+    if (_pt.x < 0 || _pt.y < 0 || _pt.x >= width || _pt.y >= height)
+        return buffer.end();
+    return buffer.begin() + (_pt.y * width + _pt.x);
+}
+
+tcell::iterator canvas::at(point _pt) {
+    return (*this)[_pt];
+}
+}// namespace sl::tui

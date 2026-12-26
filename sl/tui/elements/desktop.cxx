@@ -1,0 +1,755 @@
+////////////////////////////////////////////////////////////////////////////////////////////
+//   Copyright (C) ...,2025,2026... by Serge Lussier
+//   serge.lussier@oldbitsnbytes.club / lussier.serge@gmail.com
+//   ----------------------------------------------------------------------------------
+//   Unless otherwise specified, all Codes and files in this project is written
+//   by the author and owned by the author (Serge Lussier), unless otherwise specified.
+//   ----------------------------------------------------------------------------------
+//   Copyrights from authors other than Serge Lussier also apply here.
+//   Open source FREE licences also apply to the code from the author (Serge Lussier)
+//   ----------------------------------------------------------------------------------
+//   Usual GNU FREE GPL-1,2, MIT... or whatever -  apply to this project.
+//   ----------------------------------------------------------------------------------
+//   NOTE : All source code that I am the only author, I reserve for myself, the rights to
+//   make it to restricted private license.
+////////////////////////////////////////////////////////////////////////////////////////////
+//------------------------------------------------------------------------------------------
+
+#include <sl/tui/elements/desktop.h>
+#include <sl/tui/event.h>
+#include <sl/tui/event_loop.h>
+#include <sl/tui/renderer.h>
+#include <sl/tui/tcio/console.h>
+#include <algorithm>
+#include <cstddef>
+#include <utility>
+
+namespace sl::tui {
+
+desktop::desktop() : widget() {
+    apply_desktop_flags();
+}
+
+desktop::desktop(std::string id) : widget(std::move(id)) {
+    apply_desktop_flags();
+}
+
+desktop::desktop(const dim& size, std::string id) : widget(std::move(id)) {
+    apply_desktop_flags();
+    if (size.width > 0 && size.height > 0) {
+        (void)widget::set_geometry(rect{0, 0, size.width, size.height});
+        ensure_surface();
+    }
+}
+
+desktop::~desktop() {
+    // Children (windows, widgets) are deleted by sl::object's destructor.
+    m_focused = nullptr;
+    m_active = nullptr;
+    m_surface.reset();
+    m_presented.clear();
+}
+
+void desktop::apply_desktop_flags() {
+    m_flags - bits::Class::Child;
+    m_flags + bits::Class::Widget;
+    m_flags + bits::Class::TopLevel;
+    m_flags + bits::Class::Desktop;
+}
+
+rem::code desktop::set_geometry(const rect& r) {
+    if (!r) {
+        return rem::code::Rejected;
+    }
+    const rect normalized{0, 0, r.width, r.height};
+    const auto geometry_rc = widget::set_geometry(normalized);
+    if (geometry_rc == rem::code::Rejected) {
+        return geometry_rc;
+    }
+
+    const auto surface_rc = ensure_surface();
+    m_needs_compose = true;
+    if (surface_rc == rem::code::Accepted) {
+        return rem::code::Accepted;
+    }
+    return geometry_rc;
+}
+
+rem::code desktop::resize(const dim& size) {
+    if (size.width <= 0 || size.height <= 0) {
+        return rem::code::Rejected;
+    }
+    const auto rc = set_geometry(rect{0, 0, size.width, size.height});
+    if (rc == rem::code::Rejected) {
+        return rc;
+    }
+    (void)layout(rect{0, 0, size.width, size.height});
+    return rc;
+}
+
+rem::code desktop::sync_geometry(const console& con) {
+    const int w = con.width();
+    const int h = con.height();
+    if (w <= 0 || h <= 0) {
+        return rem::code::Rejected;
+    }
+    return resize(dim{w, h});
+}
+
+rem::code desktop::ensure_surface() {
+    const int w = std::max(0, m_geometry.width);
+    const int h = std::max(0, m_geometry.height);
+    if (!m_surface || m_surface->width != w || m_surface->height != h) {
+        m_surface = std::make_unique<canvas>(point{w, h}, colors());
+        m_surface->dirty_areas.clear();
+        m_presented.clear();
+        m_presented_width = 0;
+        m_presented_height = 0;
+        m_needs_compose = true;
+        return (w > 0 && h > 0) ? rem::code::Accepted : rem::code::Empty;
+    }
+    return rem::code::Ok;
+}
+
+canvas& desktop::surface() {
+    (void)ensure_surface();
+    return *m_surface;
+}
+
+const canvas& desktop::surface() const {
+    (void)const_cast<desktop*>(this)->ensure_surface();
+    return *m_surface;
+}
+
+window* desktop::create_window(std::string id, const rect& bounds) {
+    if (!bounds) {
+        return nullptr;
+    }
+    auto* win = new window(std::move(id));
+    if (win->set_geometry(bounds) == rem::code::Rejected) {
+        delete win;
+        return nullptr;
+    }
+    const auto rc = add_window(win);
+    if (rc != rem::code::Accepted && rc != rem::code::Ok) {
+        delete win;
+        return nullptr;
+    }
+    return win;
+}
+
+rem::code desktop::add_window(window* win) {
+    if (!win) {
+        return rem::code::Rejected;
+    }
+    if (win->parent_object() == this) {
+        return raise_window(win);
+    }
+
+    const auto rc = win->attach(this);
+    if (rc != rem::code::Accepted && rc != rem::code::Ok) {
+        return rc;
+    }
+
+    invalidate();
+    if (!m_active) {
+        m_active = win;
+    }
+    return rem::code::Accepted;
+}
+
+void desktop::forget_widget_refs(const widget* subtree_root) {
+    if (m_focused) {
+        bool inside = false;
+        for (const object* p = m_focused; p; p = p->parent_object()) {
+            if (p == subtree_root) {
+                inside = true;
+                break;
+            }
+        }
+        if (inside) {
+            widget* old = m_focused;
+            m_focused = nullptr;
+            old->set_focused(false);
+        }
+    }
+
+    if (m_active) {
+        bool inside = false;
+        for (const object* p = m_active; p; p = p->parent_object()) {
+            if (p == subtree_root) {
+                inside = true;
+                break;
+            }
+        }
+        if (inside) {
+            m_active = nullptr;
+        }
+    }
+}
+
+rem::code desktop::detach_window(window* win) {
+    if (!win || win->parent_object() != this) {
+        return rem::code::Rejected;
+    }
+    forget_widget_refs(win);
+    const auto rc = win->detach();
+    if (rc != rem::code::Accepted && rc != rem::code::Ok) {
+        return rc;
+    }
+    if (!m_active) {
+        m_active = top_window();
+    }
+    invalidate();
+    return rem::code::Accepted;
+}
+
+rem::code desktop::destroy_window(window* win) {
+    if (!win || win->parent_object() != this) {
+        return rem::code::Rejected;
+    }
+    forget_widget_refs(win);
+    delete win; // sl::object detaches it from this desktop.
+    if (!m_active) {
+        m_active = top_window();
+    }
+    invalidate();
+    return rem::code::Accepted;
+}
+
+rem::code desktop::raise_window(window* win) {
+    if (!win || win->parent_object() != this) {
+        return rem::code::Rejected;
+    }
+    auto& kids = children();
+    const auto it = std::find(kids.begin(), kids.end(), static_cast<object*>(win));
+    if (it == kids.end()) {
+        return rem::code::NotExist;
+    }
+    if ((it + 1) == kids.end()) {
+        return rem::code::Ok;
+    }
+    kids.erase(it);
+    kids.push_back(win);
+    invalidate();
+    return rem::code::Accepted;
+}
+
+rem::code desktop::lower_window(window* win) {
+    if (!win || win->parent_object() != this) {
+        return rem::code::Rejected;
+    }
+    auto& kids = children();
+    const auto it = std::find(kids.begin(), kids.end(), static_cast<object*>(win));
+    if (it == kids.end()) {
+        return rem::code::NotExist;
+    }
+    if (it == kids.begin()) {
+        return rem::code::Ok;
+    }
+    kids.erase(it);
+    kids.insert(kids.begin(), win);
+    invalidate();
+    return rem::code::Accepted;
+}
+
+rem::code desktop::move_window(window* win, const point& position) {
+    if (!win || win->parent_object() != this) {
+        return rem::code::Rejected;
+    }
+    return win->set_position(position);
+}
+
+rem::code desktop::resize_window(window* win, const dim& size) {
+    if (!win || win->parent_object() != this) {
+        return rem::code::Rejected;
+    }
+    return win->set_size(size);
+}
+
+std::vector<window*> desktop::windows() const {
+    std::vector<window*> out;
+    for (const object* obj : children()) {
+        if (auto* win = dynamic_cast<const window*>(obj)) {
+            out.push_back(const_cast<window*>(win));
+        }
+    }
+    return out;
+}
+
+window* desktop::window_at(const point& p) const {
+    const auto& kids = children();
+    for (auto it = kids.rbegin(); it != kids.rend(); ++it) {
+        auto* win = dynamic_cast<window*>(*it);
+        if (!win || !win->is_visible()) {
+            continue;
+        }
+        if (win->absolute_rect().Contains(p)) {
+            return win;
+        }
+    }
+    return nullptr;
+}
+
+window* desktop::top_window() const {
+    const auto& kids = children();
+    for (auto it = kids.rbegin(); it != kids.rend(); ++it) {
+        auto* win = dynamic_cast<window*>(*it);
+        if (win && win->is_visible()) {
+            return win;
+        }
+    }
+    return nullptr;
+}
+
+window* desktop::window_of(widget* w) const {
+    for (object* obj = w; obj; obj = obj->parent_object()) {
+        if (auto* win = dynamic_cast<window*>(obj)) {
+            return win;
+        }
+    }
+    return nullptr;
+}
+
+const window* desktop::window_of(const widget* w) const {
+    for (const object* obj = w; obj; obj = obj->parent_object()) {
+        if (const auto* win = dynamic_cast<const window*>(obj)) {
+            return win;
+        }
+    }
+    return nullptr;
+}
+
+bool desktop::is_descendant(const widget* w) const {
+    for (const object* obj = w; obj; obj = obj->parent_object()) {
+        if (obj == this) {
+            return true;
+        }
+    }
+    return false;
+}
+
+bool desktop::is_effectively_visible_enabled(const widget* w) const {
+    for (const object* obj = w; obj; obj = obj->parent_object()) {
+        const auto* widget_obj = dynamic_cast<const widget*>(obj);
+        if (!widget_obj) {
+            continue;
+        }
+        if (!widget_obj->is_visible() || !widget_obj->is_enabled()) {
+            return false;
+        }
+    }
+    return true;
+}
+
+void desktop::collect_focusable(widget* w, std::vector<widget*>& out) const {
+    if (!w || !w->is_visible() || !w->is_enabled()) {
+        return;
+    }
+    if (w->is_focusable()) {
+        out.push_back(w);
+    }
+    for (object* obj : w->children()) {
+        if (auto* child = dynamic_cast<widget*>(obj)) {
+            collect_focusable(child, out);
+        }
+    }
+}
+
+rem::code desktop::focus(widget* w) {
+    if (!w || !is_descendant(w)) {
+        return rem::code::Rejected;
+    }
+    if (!w->is_focusable() || !is_effectively_visible_enabled(w)) {
+        return rem::code::Rejected;
+    }
+
+    bool changed = false;
+    if (m_focused != w) {
+        if (m_focused) {
+            m_focused->set_focused(false);
+        }
+        m_focused = w;
+        w->set_focused(true);
+        changed = true;
+    }
+
+    if (auto* win = window_of(w)) {
+        if (m_active != win) {
+            m_active = win;
+            changed = true;
+        }
+    }
+
+    if (changed) {
+        invalidate();
+    }
+    return changed ? rem::code::Accepted : rem::code::Ok;
+}
+
+void desktop::clear_focus() {
+    if (!m_focused) {
+        return;
+    }
+    widget* old = m_focused;
+    m_focused = nullptr;
+    old->set_focused(false);
+    invalidate();
+}
+
+bool desktop::is_focus_within(const widget* w) const {
+    if (!w || !m_focused) {
+        return false;
+    }
+    for (const object* obj = m_focused; obj; obj = obj->parent_object()) {
+        if (obj == w) {
+            return true;
+        }
+    }
+    return false;
+}
+
+bool desktop::focus_next() {
+    std::vector<widget*> list;
+    collect_focusable(this, list);
+    if (list.empty()) {
+        return false;
+    }
+    auto it = std::find(list.begin(), list.end(), m_focused);
+    const std::size_t next = (it == list.end())
+        ? 0
+        : (static_cast<std::size_t>(it - list.begin()) + 1) % list.size();
+    const auto rc = focus(list[next]);
+    return rc == rem::code::Accepted || rc == rem::code::Ok;
+}
+
+bool desktop::focus_previous() {
+    std::vector<widget*> list;
+    collect_focusable(this, list);
+    if (list.empty()) {
+        return false;
+    }
+    auto it = std::find(list.begin(), list.end(), m_focused);
+    std::size_t previous = 0;
+    if (it == list.end()) {
+        previous = list.size() - 1;
+    } else {
+        const auto idx = static_cast<std::size_t>(it - list.begin());
+        previous = (idx == 0) ? list.size() - 1 : idx - 1;
+    }
+    const auto rc = focus(list[previous]);
+    return rc == rem::code::Accepted || rc == rem::code::Ok;
+}
+
+rem::code desktop::activate_window(window* win, bool raise) {
+    if (!win || win->parent_object() != this) {
+        return rem::code::Rejected;
+    }
+    if (!win->is_visible() || !win->is_enabled()) {
+        return rem::code::Rejected;
+    }
+
+    bool changed = false;
+    if (m_focused) {
+        if (window_of(m_focused) != win) {
+            widget* old = m_focused;
+            m_focused = nullptr;
+            old->set_focused(false);
+            changed = true;
+        }
+    }
+    if (m_active != win) {
+        m_active = win;
+        changed = true;
+    }
+    if (raise) {
+        if (raise_window(win) == rem::code::Accepted) {
+            changed = true;
+        }
+    }
+    if (!m_focused && win->is_focusable() && is_effectively_visible_enabled(win)) {
+        if (focus(win) == rem::code::Accepted) {
+            changed = true;
+        }
+    }
+    if (changed) {
+        invalidate();
+    }
+    return changed ? rem::code::Accepted : rem::code::Ok;
+}
+
+bool desktop::handle_resize(event& ev) {
+    auto [code, rz] = ev.get_resize_data();
+    if (code != rem::code::Ready) {
+        return false;
+    }
+    if (rz.width > 0 && rz.height > 0) {
+        const auto rc = resize(dim{rz.width, rz.height});
+        return rc == rem::code::Accepted || rc == rem::code::Ok;
+    }
+    invalidate();
+    return true;
+}
+
+bool desktop::handle_mouse(event& ev) {
+    auto [code, mev] = ev.get_mouse_data();
+    if (code != rem::code::Ready) {
+        return false;
+    }
+
+    widget* target = hit_test(mev.Pos);
+    if (!target) {
+        return false;
+    }
+
+    const bool pressed = mev.Pressed
+        || mev.Button.Left == 1
+        || mev.Button.Mid == 1
+        || mev.Button.Right == 1;
+
+    if (pressed) {
+        if (auto* win = window_of(target)) {
+            (void)activate_window(win, true);
+        }
+
+        widget* focusable = nullptr;
+        for (widget* w = target; w; w = dynamic_cast<widget*>(w->parent_object())) {
+            if (w->is_focusable() && is_effectively_visible_enabled(w)) {
+                focusable = w;
+                break;
+            }
+            if (w == this) {
+                break;
+            }
+        }
+        if (focusable) {
+            (void)focus(focusable);
+        } else if (target == this) {
+            clear_focus();
+        }
+    }
+
+    for (widget* w = target; w; w = dynamic_cast<widget*>(w->parent_object())) {
+        if (w->on_event(ev)) {
+            return true;
+        }
+        if (w == this) {
+            break;
+        }
+    }
+    return false;
+}
+
+bool desktop::handle_key(event& ev) {
+    widget* start = m_focused;
+    if (!start) {
+        start = m_active ? static_cast<widget*>(m_active) : static_cast<widget*>(this);
+    }
+
+    for (widget* w = start; w; w = dynamic_cast<widget*>(w->parent_object())) {
+        if (w->on_event(ev)) {
+            return true;
+        }
+        if (w == this) {
+            break;
+        }
+    }
+    return false;
+}
+
+bool desktop::dispatch_event(event& ev) {
+    if (!ev) {
+        return false;
+    }
+    if (ev.is_resize()) {
+        return handle_resize(ev);
+    }
+    if (ev.is_mouse()) {
+        return handle_mouse(ev);
+    }
+    if (ev.is_kbhit() || ev.is_command() || ev.is_message()) {
+        return handle_key(ev);
+    }
+    return false;
+}
+
+rem::code desktop::layout(const rect& available) {
+    (void)available;
+    for (object* obj : children()) {
+        auto* child = dynamic_cast<widget*>(obj);
+        if (!child || !child->is_visible() || !child->geometry()) {
+            continue;
+        }
+        (void)child->layout(child->content_local_rect());
+    }
+    return rem::code::Ok;
+}
+
+rem::code desktop::layout() {
+    if (!m_geometry) {
+        return rem::code::Empty;
+    }
+    return layout(rect{0, 0, m_geometry.width, m_geometry.height});
+}
+
+void desktop::invalidate() {
+    m_needs_compose = true;
+    widget::invalidate();
+}
+
+void desktop::clear_surface() {
+    if (!m_surface) {
+        return;
+    }
+    m_surface->colors = colors();
+    tcell blank{};
+    blank = ' ';
+    blank.set_colors(colors());
+    for (auto& cell : m_surface->buffer) {
+        cell.d = blank.d;
+    }
+    m_surface->dirty_areas.clear();
+}
+
+void desktop::composite_children() {
+    if (!m_surface) {
+        return;
+    }
+    const point desktop_origin = absolute_origin();
+    const rect content = content_local_rect();
+    const point content_origin{content.a.x, content.a.y};
+
+    for (object* obj : children()) {
+        auto* child = dynamic_cast<widget*>(obj);
+        if (!child || !child->is_visible() || !child->geometry()) {
+            continue;
+        }
+
+        if (auto* win = dynamic_cast<window*>(child)) {
+            point origin = win->absolute_origin();
+            origin.x -= desktop_origin.x;
+            origin.y -= desktop_origin.y;
+            (void)win->composite(*m_surface, origin);
+        } else {
+            const rect& g = child->geometry();
+            const rect area{
+                content_origin.x + g.a.x,
+                content_origin.y + g.a.y,
+                g.width,
+                g.height
+            };
+            child->paint_tree(*m_surface, area);
+        }
+    }
+}
+
+void desktop::compute_dirty() {
+    if (!m_surface) {
+        return;
+    }
+    auto& surface_buffer = m_surface->buffer;
+    const int w = m_surface->width;
+    const int h = m_surface->height;
+    m_surface->dirty_areas.clear();
+
+    const bool same_dimensions = m_presented_width == w
+        && m_presented_height == h
+        && m_presented.size() == surface_buffer.size();
+
+    if (!same_dimensions) {
+        const rect full{0, 0, w, h};
+        if (full) {
+            m_surface->dirty_areas.push_back(full);
+        }
+    } else {
+        for (int y = 0; y < h; ++y) {
+            int run_start = -1;
+            const auto row_offset = static_cast<std::size_t>(y) * static_cast<std::size_t>(w);
+            for (int x = 0; x <= w; ++x) {
+                bool changed = false;
+                if (x < w) {
+                    const auto index = row_offset + static_cast<std::size_t>(x);
+                    changed = m_presented[index] != surface_buffer[index].d;
+                }
+                if (changed) {
+                    if (run_start < 0) {
+                        run_start = x;
+                    }
+                } else if (run_start >= 0) {
+                    m_surface->dirty_areas.push_back(rect{run_start, y, x - run_start, 1});
+                    run_start = -1;
+                }
+            }
+        }
+    }
+
+    m_presented.resize(surface_buffer.size());
+    for (std::size_t i = 0; i < surface_buffer.size(); ++i) {
+        m_presented[i] = surface_buffer[i].d;
+    }
+    m_presented_width = w;
+    m_presented_height = h;
+}
+
+rem::code desktop::compose() {
+    const auto rc = ensure_surface();
+    if (!m_surface || m_surface->width <= 0 || m_surface->height <= 0) {
+        (void)rc;
+        m_needs_compose = false;
+        return rem::code::Empty;
+    }
+
+    const rect full{0, 0, m_surface->width, m_surface->height};
+    clear_surface();
+    paint(*m_surface, full, full);
+    composite_children();
+    compute_dirty();
+
+    m_needs_compose = false;
+    clear_dirty();
+    return rem::code::Ok;
+}
+
+rem::code desktop::render(renderer& r) {
+    if (m_needs_compose) {
+        const auto rc = compose();
+        if (rc != rem::code::Ok && rc != rem::code::Empty) {
+            return rc;
+        }
+    }
+    if (!m_surface || m_surface->dirty_areas.empty()) {
+        return rem::code::Empty;
+    }
+    return r.render_dirty(*m_surface);
+}
+
+rem::code desktop::render_full(renderer& r) {
+    if (m_needs_compose) {
+        const auto rc = compose();
+        if (rc != rem::code::Ok && rc != rem::code::Empty) {
+            return rc;
+        }
+    }
+    if (!m_surface || m_surface->width <= 0 || m_surface->height <= 0) {
+        return rem::code::Empty;
+    }
+    const auto rc = r.render_full(*m_surface);
+    if (rc == rem::code::Ok) {
+        m_surface->dirty_areas.clear();
+    }
+    return rc;
+}
+
+rem::code desktop::run(event_loop& loop, renderer& r) {
+    const auto initial = render(r);
+    if (initial != rem::code::Ok && initial != rem::code::Empty) {
+        return initial;
+    }
+    return loop.run([this, &r](event& ev) {
+        (void)dispatch_event(ev);
+        const auto rc = render(r);
+        return rc != rem::code::Failed;
+    });
+}
+
+} // namespace sl::tui

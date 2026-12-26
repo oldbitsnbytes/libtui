@@ -7,7 +7,7 @@ Framework C++23 de **TUI (Text User Interface)** standalone pour terminaux POSIX
 
 ## État actuel
 
-Le socle TUI a été importé, modernisé et rendu opérationnel :
+Le socle TUI est opérationnel et couvre :
 
 - **Cellule `tcell` sur 32 bits** à référentiel fermé : octet bas = code ASCII ou index dans un catalogue de glyphes taggé, octets fg/bg = palette 8 bits, octet haut = tags source + attributs.
 - **Canvas / painter** : buffer 2D de `tcell`, peinture via `painter` (`<<` chaînes, couleurs, glyphes, cadres), zones sales (`dirty_areas`).
@@ -125,11 +125,10 @@ Pour une application interactive, brancher `event_queue` + `input_thread` + `eve
 
 - **Widgets et cadre de fenêtre** : implémenter `frame_widget`/`frame_gadget` (titre, boutons `close`, `minimize`, `maximize`), puis les widgets spécialisés (boutons, labels interactifs, champs, listes, menus, etc.) avec leur intégration `layout`/`paint`/`on_event`/thèmes.
 - **Catalogues de glyphes** :
-  - importer `accent_fr` et brancher le tag `Accent` ;
+  - ajouter le catalogue `accent_fr` et brancher le tag `Accent` ;
   - intégrer `unicode_glyphs_table.i.h` et exploiter `width`/`Skip` pour les glyphes larges ;
   - concevoir le canvas de **pseudo-pixels braille** (la cellule `Braille` encode déjà `U+2800..U+28FF`, mais le canvas de motifs n'est pas commencé ; fragments de code à réintégrer).
 - **`TRGB`** : décider de son sort (expérimentation non contrôlée, pas de payload RGB 24 bits dans une cellule 32 bits) : l'isoler, le retirer ou redéfinir un format compatible.
-- **Fin de l'import de l'ancien TUI** : passer en revue les composants restants, aligner includes/API/patterns et compléter la modernisation.
 - **Tests** : intégrer les tests runtime au dépôt (CMake/CTest) et élargir la couverture (widgets, rendu, entrées, résize, cas limites).
 - **Cycle de vie applicatif** : clarifier l'arrêt propre de la boucle d'événements et des commandes (quit), la gestion des dimensions/redimensionnement, et la stabilisation de l'API publique.
 - **Documentation** : exemples d'utilisation, guide de création de widgets et de thèmes.

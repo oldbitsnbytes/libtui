@@ -22,6 +22,7 @@ Toutes les évolutions notables de `libtui` sont consignées ici.
 - `elements/bitflags` : includes migrés vers `<sl/...>`, `Class` corrigé en 64 bits (opérateurs et `text`), textes robustes aux bits inconnus, `str<T>()` `const` ; enums nettoyés : `State::Null`/`Anchor::None` = 0, tous les états distincts (plus de collision `Focused`/`UnFocused`, `Pressed`/`Checked`).
 - `CMakeLists.txt` : cible `tui` (`libtui.so`), sources/headers complets, liaison `sl` + `Threads::Threads`, installation des headers.
 - Organisation des sources : les éléments TUI (`widget`, `window`, `desktop`, `bitflags`) sont regroupés dans `sl/tui/elements/` ; includes internes alignés (`<sl/tui/elements/widget.h>`, `<sl/tui/elements/window.h>`, `<sl/tui/elements/desktop.h>`), `CMakeLists.txt` mis à jour.
+- `README.md` : rédaction complète en français — description du projet, architecture, modèle `tcell`, threading, prérequis/compilation, exemple minimal et feuille de route de ce qui reste à faire.
 
 ### Corrigé
 - `tcell` : durcissement du format 32 bits à référentiel fermé et des tags de source.

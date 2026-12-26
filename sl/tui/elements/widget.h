@@ -39,7 +39,7 @@ class event;
 /// The widget tree is owned and mutated by the main thread only. Paint methods
 /// receive the canvas to draw into and must not spawn threads.
 class widget : public object {
-    CLASSNAME_START(widget)
+    CLASSNAME_DERIVED(widget)
 public:
     using list = std::vector<widget*>;
 

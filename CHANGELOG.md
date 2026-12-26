@@ -24,5 +24,6 @@ Toutes les évolutions notables de `libtui` sont consignées ici.
 - Organisation des sources : les éléments TUI (`widget`, `window`, `desktop`, `bitflags`) sont regroupés dans `sl/tui/elements/` ; includes internes alignés (`<sl/tui/elements/widget.h>`, `<sl/tui/elements/window.h>`, `<sl/tui/elements/desktop.h>`), `CMakeLists.txt` mis à jour.
 
 ### Corrigé
+- `widget` : `class_name()` utilise désormais `CLASSNAME_DERIVED(widget)` (`override`) au lieu de `CLASSNAME_START(widget)`.
 - `bitflags` : `has_state()` / `has_anchor()` ne renvoyaient plus `true` sur un `bitflags` vide ; `operator+` sur `Direction` utilisait `ClassBits` par erreur ; opérateurs de retrait `-` corrigés.
 - `point` : opérateurs inline `+(int)` / `-(int)` et définitions `point.cxx` alignées sur le header.

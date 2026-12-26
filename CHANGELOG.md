@@ -24,6 +24,12 @@ Toutes les évolutions notables de `libtui` sont consignées ici.
 - Organisation des sources : les éléments TUI (`widget`, `window`, `desktop`, `bitflags`) sont regroupés dans `sl/tui/elements/` ; includes internes alignés (`<sl/tui/elements/widget.h>`, `<sl/tui/elements/window.h>`, `<sl/tui/elements/desktop.h>`), `CMakeLists.txt` mis à jour.
 
 ### Corrigé
+- `tcell` : durcissement du format 32 bits à référentiel fermé et des tags de source.
+  - Masques clarifiés : `CharMask = 0x000000FF`, `TagMask = UTFd | ASCII`, `UtfMask` conservé comme alias historique ; `UTFd` reste les tags de glyphes indexés (hors ASCII). Commentaire fg/bg aligné sur `FGShift`/`BGShift` (`fg` bits 8..15, `bg` bits 16..23).
+  - Canonicalité : `tcell()` par défaut et `tcell(U32)`/`tcell(color::pair)` portent `ASCII | espace` ; `source_tag()` expose le tag actif ; un seul tag source doit être posé. `operator=(char)` et tous les setters de source effacent `TagMask | CharMask` avant de poser le nouveau tag + l'octet bas, tout en préservant couleurs et attributs orthogonaux (`Underline`/`Skip`/`TRGB`).
+  - Copies : constructeur de copie, `operator=(const tcell&)` et `tcell(const tcell*)` copient `d` tel quel (plus de `| ASCII` forcé) ; pointeur nul protégé (cellule ASCII espace).
+  - Rendu unifié : `utf_str()` centralise ASCII / `Img` (via `glyph::table`, bornes vérifiées) / `Frame` / `Braille` / `Accent` (en attente du catalogue) ; `operator*` et `operator std::string()` le réutilisent. `braille_wchar()` encode désormais le vrai caractère UTF-8 U+2800..U+28FF ; `box_index()` borne sur `DownTowardsUp` (0..10) ; `render_colors()` utilise `colors()` (fg/bg cohérents).
+  - `TRGB` documenté comme expérimental/non contrôlé (pas de payload RGB 24 bits dans une cellule 32 bits).
 - `widget` : `class_name()` utilise désormais `CLASSNAME_DERIVED(widget)` (`override`) au lieu de `CLASSNAME_START(widget)`.
 - `bitflags` : `has_state()` / `has_anchor()` ne renvoyaient plus `true` sur un `bitflags` vide ; `operator+` sur `Direction` utilisait `ClassBits` par erreur ; opérateurs de retrait `-` corrigés.
 - `point` : opérateurs inline `+(int)` / `-(int)` et définitions `point.cxx` alignées sur le header.

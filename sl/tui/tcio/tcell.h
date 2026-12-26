@@ -24,52 +24,61 @@ namespace sl::tui
 {
 
 struct tcell {
-    u32 d{0x00FF0020};
     using string = std::vector<tcell>;  ///< alias, chaine de characteres 'tcell'
     using iterator = tcell::string::iterator;
     using const_iterator = tcell::string::const_iterator;
     using shared   = std::shared_ptr<tcell::string>;
 
-    static constexpr u32 CharMask  = 0x800000FF;
-    static constexpr u32 FGMask    = 0x0000FF00;
-    static constexpr u32 BGMask    = 0x00FF0000;
-    static constexpr u32 CMask     = 0x00FFFF00;
-    static constexpr u32 ColorsMask= 0x00FFFF00; ///< Masque de d de couleurs. Même chose que CMask.
-    static constexpr u32 AttrMask  = 0xFF000000;
-    static constexpr u32 UtfMask   = 0xB10000FF;
-    static constexpr u32 StyleMask = 0x0E000000; ///< Masque de d de style pouvant être mixés avec Img|Accent|Frame|ASCII
-    // ==============u===attributes========================================================================
-    static constexpr u32 Img       = 0x01000000;///< indique que cette cellule est un glyph nerdfont ou awesome font ( un 'grapheme' icon )
-    static constexpr u32 Underline = 0x02000000; ///< Peut être mixée avec stroke et les autres d.
-    static constexpr u32 Skip      = 0x04000000; ///< Ne pas afficher cette cellule.
-    static constexpr u32 Braille   = 0x08000000; ///< indique que cette cellule est un glyph braille. Nous en sommes encore loin...
-    static constexpr u32 Accent    = 0x10000000;///< Accent français. - &Agrave; r&eacute;implementer...
-    static constexpr u32 Frame     = 0x20000000;///< Bit flag indiquant que cette cellule est un charactère de boîte.
-    static constexpr u32 TRGB      = 0x40000000;/// Bit flag pour rendre les couleurs ansi en RGB et non par le # d'index de la palette xterm256 courante.
-    static constexpr u32 ASCII     = 0x80000000;///< Bit ASCCI indiquant que cette cellule est un charactère ASCII standard.
-    static constexpr u32 UTFd   = Accent | Frame | Img | Braille; /// Sert à tester si un des d cités est présent. ( note: un seul de ces d peut être présent).
-                                                                     ///< Si un autre d est présent, cela indique que cette cellule vidéo est corrompue donc invalide.
-    // ==============Bit Shift =============================================================================
+    // Octets de la cellule :
+    //   bits  0.. 7 : caractère ASCII ou index dans un catalogue de glyphes
+    //   bits  8..15 : couleur de premier plan (palette 8 bits)
+    //   bits 16..23 : couleur de fond (palette 8 bits)
+    //   bits 24..31 : tags source (exclusifs) + attributs de style
+    static constexpr u32 CharMask   = 0x000000FF; ///< Octet de caractère / index de glyphe.
+    static constexpr u32 FGMask     = 0x0000FF00;
+    static constexpr u32 BGMask     = 0x00FF0000;
+    static constexpr u32 CMask      = 0x00FFFF00;
+    static constexpr u32 ColorsMask = 0x00FFFF00; ///< Masque de d de couleurs. Même chose que CMask.
+    static constexpr u32 AttrMask   = 0xFF000000;
+    // ============== attributs ==============================================================================
+    // Tags de source (un seul tag source doit être actif ; ASCII est le tag canonique par défaut).
+    static constexpr u32 Img       = 0x01000000; ///< Index dans le catalogue de graphemes / glyphes.
+    static constexpr u32 Braille   = 0x08000000; ///< Index d'un motif braille (0..255).
+    static constexpr u32 Accent    = 0x10000000; ///< Index dans le catalogue accent_fr.
+    static constexpr u32 Frame     = 0x20000000; ///< Index border_glyphes_set.
+    static constexpr u32 ASCII     = 0x80000000; ///< Octet bas = code ASCII standard.
+    // Attributs orthogonaux aux tags source.
+    static constexpr u32 Underline = 0x02000000; ///< Souligné.
+    static constexpr u32 Skip      = 0x04000000; ///< Cellule fantôme (ne pas afficher).
+    static constexpr u32 TRGB      = 0x40000000; ///< EXPÉRIMENTAL / non contrôlé : pas de payload RGB dans une cellule 32 bits.
+    static constexpr u32 UTFd      = Accent | Frame | Img | Braille; ///< Tags de glyphes indexés (hors ASCII).
+    static constexpr u32 TagMask   = UTFd | ASCII;  ///< Tous les tags source ; un seul doit être actif.
+    static constexpr u32 UtfMask   = TagMask;       ///< Alias historique.
+    static constexpr u32 StyleMask = Underline | Skip | TRGB; ///< Attributs conservés lors d'un changement de source.
+    // ============== Bit Shift ===============================================================================
     static constexpr int FGShift = 0x08;
     static constexpr int BGShift = 0x10;
     static constexpr int ATShift = 0x18;
 
+    u32 d{ASCII | 0x00FF0020}; ///< Cellule ASCII par défaut : espace, couleurs par défaut.
+
     tcell() = default;
     tcell(U32 Ch);
-    tcell(tcell* C);
-    tcell(const tcell& C){d = C.d | ASCII;}
+    tcell(const tcell* C);
+    tcell(const tcell& C) = default;
     tcell(color::pair Cp);
     ~tcell() = default;
     tcell& set_fg(color::value aFg);
     tcell& set_bg(color::value aBg);
     tcell& set_attributes(U32 Ch);
     tcell& set_colors(const color::pair& Cp);
-    tcell& operator=(U32 Ch);
-    tcell& operator=(const tcell& Ch){d = Ch.d | ASCII; return *this;}
-    tcell& operator=(const U32* Ch);
+    tcell& operator=(U32 Ch);               ///< Affectation brute des bits complets.
+    tcell& operator=(const tcell& Ch) = default;
+    tcell& operator=(const U32* Ch);       ///< Affectation brute des bits complets.
     tcell& operator=(char Ch);
-    tcell& operator=(int Ch) { d = Ch; return *this; };
+    tcell& operator=(int Ch) { d = static_cast<u32>(Ch); return *this; }; ///< Affectation brute.
 
+    [[nodiscard]] u32               source_tag() const noexcept { return d & TagMask; }
     [[nodiscard]] std::string       utf_str() const;
     [[nodiscard]] color::value      foreground() const;
     [[nodiscard]] color::value      background() const;

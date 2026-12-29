@@ -1,6 +1,6 @@
 # libtui
 
-Standalone C++23 **TUI (Text User Interface)** framework for POSIX terminals, built on top of [`libsl`](https://github.com/oldbitsnbytes/libsl) (submodule `modules/libsl`).
+Standalone C++23 **TUI (Text User Interface)** framework for POSIX/ANSI terminals, built on top of [`libsl`](https://github.com/oldbitsnbytes/libsl) (submodule `modules/libsl`).
 `libtui` provides a compact video cell, a canvas, a widget hierarchy, a root compositor (`desktop`), and a controlled multi-threaded event pipeline — **without ncurses or any external terminal library**.
 
 > Actively developed project (version `0.1.0`). The foundation is functional and tested, but the public API and some subsystems remain experimental or incomplete; see [What remains to be done](#what-remains-to-be-done).
@@ -94,7 +94,7 @@ The repository produces the shared library `libtui` (CMake target `tui`) and `li
 
 The `examples/demo.cxx` demo exercises the current foundation: `desktop`/`window`/`widget`, overlapping windows and z-order, keyboard focus (`Tab`), moving the active window (`arrow keys`), activation via mouse click, toggleable buttons, animated braille curves (`tcell::Braille`), libsl glyphs (`gear`, `open_folder`, `folder`…), progress bars, dirty-rect composition, and `renderer` with a worker pool. `q` (or `Ctrl+Q`/`Esc`) quits and restores the terminal.
 
-This demo is a **frozen preview of the foundation**: it is not intended to be extended as-is and serves as a visual reference. Known bugs at geometry boundaries (out-of-bounds) are left aside at this stage.
+This demo is a **frozen preview of the foundation**: it is not intended to be extended as-is and serves as a visual reference. Known bugs random crashes at geometry boundaries (out-of-bounds) are left aside at this stage.
 
 ## Minimal example
 
@@ -134,14 +134,15 @@ For an interactive application, wire up `event_queue` + `input_thread` + `event_
 
 ## What remains to be done
 
-- **Next session — `canvas` class**: deepen and redesign `canvas` according to the author's design; the current demo remains a frozen preview of the foundation.
-- **Widgets and window frame**: implement `frame_widget`/`frame_gadget` (title, `close`, `minimize`, `maximize` buttons), then specialized widgets (buttons, interactive labels, fields, lists, menus, etc.) with their `layout`/`paint`/`on_event`/theme integration.
+- **`canvas` class**: deepen, refine and redesign.
+- **Widgets**: All widgets are roughly at the beginning. No definitive design yet. 
 - **Glyph catalogs**:
   - add the `accent_fr` catalog and wire up the `Accent` tag;
   - integrate `unicode_glyphs_table.i.h` and leverage `width`/`Skip` for wide glyphs;
   - design the **braille pseudo-pixel** canvas (the `Braille` cell already encodes `U+2800..U+28FF`, but the pattern canvas has not been started; code fragments to reintegrate).
 - **`TRGB`**: decide its fate (uncontrolled experiment, no 24-bit RGB payload in a 32-bit cell): isolate it, remove it, or define a compatible format.
-- **Tests**: integrate the runtime tests into the repository (CMake/CTest) and broaden coverage (widgets, rendering, input, resize, edge cases).
+  - Actually used to indicate to use the RGB components of the xTerm256 colors table instead of the index number of the xTerm256.  
+- **Tests**: Eventually, integrate the runtime tests into the repository (CMake/CTest) and broaden coverage (widgets, rendering, input, resize, edge cases).
 - **Application lifecycle**: clarify clean shutdown of the event loop and commands (quit), dimension/resize handling, and stabilization of the public API.
 - **Documentation**: usage examples, guide to creating widgets and themes.
 

@@ -14,6 +14,7 @@ Toutes les évolutions notables de `libtui` sont consignées ici.
 - `colors_db` (`sl/tui/colors_db.h/.cxx`) : base de thèmes `themes → elements → states` sous `sl::tui` (`sl::tui::colors_db`), importée/migrée (`<sl/tui/elements/bitflags.h>`, `<sl/colors.h>`, `<sl/rem.h>`, `<sl/log.h>`), ajoutée au CMake ; API d'accès simplifiée et sans itérateurs exposés : `init()` idempotent, `set_theme()`/`theme()`, `color(element, state)`, `find(element, state, theme = {})` → `std::optional`, `set_color(...)`, `has_theme()`/`has_element()`, auto-initialisation à la première recherche (structure privée par valeur, plus de `unique_ptr`).
 - `elements/bitflags` : `bits::bitflags` et enums `State`, `Anchor`, `Class`, `Direction`, `Justify` (namespace `sl::tui::bits`) ; ajout de `Class::Desktop`.
 - `event` : `event::resize` porte désormais `width`/`height` et constructeur `event(resize)`.
+- Démo `examples/demo.cxx` (exécutable `libtui-demo`, cible `libtui_demo`) : vitrine interactive du socle actuel (desktop/fenêtres/widgets, focus, souris, braille animé, glyphes libsl, dirty rects + renderer pool) avec mode `--snapshot` sans terminal.
 
 ### Modifié
 - `sl::object` (libsl) : accès `children()` / `child_count()` / `parent_object()` (const et non-const), `parent<T>() const`, suppression de l'itérateur `_pos` fragile, `next()`/`previous()` robustes, `detach()` et destructeur corrigés (un enfant supprimé se retire de son parent ; le parent détruit ses enfants) ; ajout de `attach(new_parent)` (re-parentage sûr, rejet des cycles).

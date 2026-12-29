@@ -81,9 +81,18 @@ cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug
 cmake --build build -j
 ```
 
-Le dépôt produit la bibliothèque partagée `libtui` (cible CMake `tui`) et `libsl` depuis `modules/libsl`.
+Le dépôt produit la bibliothèque partagée `libtui` (cible CMake `tui`) et `libsl` depuis `modules/libsl`. Il construit aussi la démo interactive `libtui-demo` (cible `libtui_demo`, désactivable avec `-DLIBTUI_BUILD_DEMO=OFF`).
 
 > `libsl` exige qu'une instance `log logger(...)` existe avant tout usage de `log::*` (sinon comportement indéfini/crash dans le logger).
+
+## Démo interactive
+
+```bash
+./build/libtui-demo                 # application TUI interactive
+./build/libtui-demo --snapshot 100 30   # rendu texte unique, sans terminal
+```
+
+La démo `examples/demo.cxx` exerce le socle actuel : `desktop`/`window`/`widget`, fenêtres superposées et z-order, focus au clavier (`Tab`), déplacement de la fenêtre active (`flèches`), activation au clic souris, boutons togglables, courbes braille animées (`tcell::Braille`), glyphes libsl (`gear`, `open_folder`, `folder`…), barres de progression, composition avec dirty rects et `renderer` avec pool de workers. `q` (ou `Ctrl+Q`/`Échap`) quitte et restaure le terminal.
 
 ## Exemple minimal
 
@@ -140,6 +149,7 @@ sl/tui/                 cœur TUI (événements, rendu, géométrie, thèmes, co
 sl/tui/tcio/            terminal, canvas, tcell, console, keymap, souris
 sl/tui/elements/        widget, window, desktop, bitflags
 modules/libsl/          sous-module libsl (sl::object, log, couleurs, glyphes, rem...)
+examples/demo.cxx       démo interactive et mode snapshot (`libtui-demo`)
 CHANGELOG.md            historique des évolutions notables
-CMakeLists.txt          cible tui et installation
+CMakeLists.txt          cible tui, démo et installation
 ```

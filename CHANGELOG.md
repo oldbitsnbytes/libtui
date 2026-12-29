@@ -2,7 +2,7 @@
 
 Toutes les évolutions notables de `libtui` sont consignées ici.
 
-## [Non publié] — 2026-12-25
+## [Non publié] — 2026-12-29
 
 ### Ajouté
 - Import et modernisation de l'ancien projet TUI sous `sl/tui` (namespace racine `sl`).
@@ -26,6 +26,7 @@ Toutes les évolutions notables de `libtui` sont consignées ici.
 - Organisation des sources : les éléments TUI (`widget`, `window`, `desktop`, `bitflags`) sont regroupés dans `sl/tui/elements/` ; includes internes alignés (`<sl/tui/elements/widget.h>`, `<sl/tui/elements/window.h>`, `<sl/tui/elements/desktop.h>`), `CMakeLists.txt` mis à jour.
 - `README.md` : rédaction complète en français — description du projet, architecture, modèle `tcell`, threading, prérequis/compilation, exemple minimal et feuille de route de ce qui reste à faire.
 - Démo `braille_widget` : constantes de rendu nommées et documentées (géométrie de cellule braille 2×4, table des bits Unicode, fréquences/amplitudes/phase des deux courbes, épaisseur du trait, ligne de grille et séparation des couleurs).
+- Documentation : `README.md` précise que `examples/demo.cxx` est un aperçu figé de la fondation (bugs out-of-bounds connus laissés de côté pour l’instant) et que la prochaine étape de conception porte sur la classe `canvas`.
 
 ### Corrigé
 - `tcell` : durcissement du format 32 bits à référentiel fermé et des tags de source.

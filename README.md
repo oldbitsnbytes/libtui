@@ -94,6 +94,8 @@ Le dépôt produit la bibliothèque partagée `libtui` (cible CMake `tui`) et `l
 
 La démo `examples/demo.cxx` exerce le socle actuel : `desktop`/`window`/`widget`, fenêtres superposées et z-order, focus au clavier (`Tab`), déplacement de la fenêtre active (`flèches`), activation au clic souris, boutons togglables, courbes braille animées (`tcell::Braille`), glyphes libsl (`gear`, `open_folder`, `folder`…), barres de progression, composition avec dirty rects et `renderer` avec pool de workers. `q` (ou `Ctrl+Q`/`Échap`) quitte et restaure le terminal.
 
+Cette démo est un **aperçu figé de la fondation** : elle n’est pas destinée à être étendue telle quelle et sert de référence visuelle. Des bugs connus aux limites de géométrie (out-of-bounds) sont laissés de côté à ce stade.
+
 ## Exemple minimal
 
 ```cpp
@@ -132,6 +134,7 @@ Pour une application interactive, brancher `event_queue` + `input_thread` + `eve
 
 ## Ce qui reste à faire
 
+- **Prochaine session — classe `canvas`** : approfondir et reconcevoir `canvas` selon le design de l’auteur ; la démo actuelle reste un aperçu figé du socle.
 - **Widgets et cadre de fenêtre** : implémenter `frame_widget`/`frame_gadget` (titre, boutons `close`, `minimize`, `maximize`), puis les widgets spécialisés (boutons, labels interactifs, champs, listes, menus, etc.) avec leur intégration `layout`/`paint`/`on_event`/thèmes.
 - **Catalogues de glyphes** :
   - ajouter le catalogue `accent_fr` et brancher le tag `Accent` ;

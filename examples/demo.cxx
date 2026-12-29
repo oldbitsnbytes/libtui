@@ -316,14 +316,20 @@ public:
 
         const int w = area.width;
         const int h = area.height;
-        const int pixel_h = h * 4;
-        const double t = static_cast<double>(m_phase) * 0.17;
+        // Coordinate space for the waves: one pixel = one Braille dot.
+        // x grows rightward, y grows downward, origin is the widget's top-left.
+        const int pixel_h = h * kDotsPerCellY;
+        const double phase = static_cast<double>(m_phase) * kPhaseStepRad;
+        const double center_y = static_cast<double>(pixel_h - 1) * kCenterYRatio;
+        const double amplitude1 = static_cast<double>(pixel_h) * kWave1AmplitudeRatio;
+        const double amplitude2 = static_cast<double>(pixel_h) * kWave2AmplitudeRatio;
 
+        // Optional dotted grid: one horizontal line per terminal cell row.
         if (m_grid) {
             const color::pair grid_colors{color::Grey37, m_colors.Bg};
             const rect bounds = canvas_bounds(target);
-            for (int gy = 4; gy < pixel_h; gy += 4) {
-                const int row = area.a.y + gy / 4;
+            for (int gy = kGridStepDots; gy < pixel_h; gy += kGridStepDots) {
+                const int row = area.a.y + gy / kDotsPerCellY;
                 for (int lx = 0; lx < w; ++lx) {
                     const point p{area.a.x + lx, row};
                     if (clip.Contains(p) && bounds.Contains(p)) {
@@ -338,23 +344,29 @@ public:
         for (int cy = 0; cy < h; ++cy) {
             for (int cx = 0; cx < w; ++cx) {
                 std::uint8_t mask = 0;
-                for (int dx = 0; dx < 2; ++dx) {
-                    const int px = cx * 2 + dx;
-                    const double wave1 = (pixel_h - 1) * 0.5
-                        + std::sin(px * 0.17 + t) * (pixel_h * 0.30);
-                    const double wave2 = (pixel_h - 1) * 0.5
-                        + std::cos(px * 0.11 - t * 0.7) * (pixel_h * 0.20);
-                    for (int dy = 0; dy < 4; ++dy) {
-                        const int py = cy * 4 + dy;
-                        const bool on = std::abs(static_cast<double>(py) - wave1) < 0.70
-                            || std::abs(static_cast<double>(py) - wave2) < 0.70;
+                for (int dx = 0; dx < kDotsPerCellX; ++dx) {
+                    const int px = cx * kDotsPerCellX + dx;
+
+                    // Two sine curves sampled at each dot column. Their amplitude is
+                    // a ratio of the widget's dot height and they are centered on
+                    // the middle dot row; phase animates them horizontally.
+                    const double wave1 =
+                        center_y + std::sin(px * kWave1SpatialFreq + phase) * amplitude1;
+                    const double wave2 =
+                        center_y + std::cos(px * kWave2SpatialFreq
+                                           - phase * kWave2PhaseScale) * amplitude2;
+
+                    for (int dy = 0; dy < kDotsPerCellY; ++dy) {
+                        const int py = cy * kDotsPerCellY + dy;
+                        const double dy1 = std::abs(static_cast<double>(py) - wave1);
+                        const double dy2 = std::abs(static_cast<double>(py) - wave2);
+                        // Light the dot if either curve passes close enough to its
+                        // center; kStrokeHalfThicknessDots controls curve thickness.
+                        const bool on = dy1 < kStrokeHalfThicknessDots
+                            || dy2 < kStrokeHalfThicknessDots;
                         if (on) {
-                            // Unicode Braille dot bit positions for a 2x4 grid.
-                            static constexpr int bits[2][4] = {
-                                {0, 1, 2, 6},
-                                {3, 4, 5, 7}
-                            };
-                            mask |= static_cast<std::uint8_t>(1u << bits[dx][dy]);
+                            mask |= static_cast<std::uint8_t>(
+                                1u << kDotBit[dx][dy]);
                         }
                     }
                 }
@@ -365,7 +377,11 @@ public:
                 if (mask == 0) {
                     continue;
                 }
-                const color::value fg = cy < h / 2 ? color::Cyan1 : color::Aqua;
+                // Top half and bottom half use different foreground colors so the
+                // two strokes stay visually readable on a monochrome palette.
+                const color::value fg = static_cast<double>(cy) < static_cast<double>(h) * kColorSplitRatio
+                    ? color::Cyan1
+                    : color::Aqua;
                 tcell cell{color::pair{fg, m_colors.Bg}};
                 cell.d = (cell.d & ~(tcell::TagMask | tcell::CharMask))
                     | tcell::Braille
@@ -376,6 +392,44 @@ public:
     }
 
 private:
+    // ---- Braille cell geometry -------------------------------------------
+    // One terminal cell maps to a 2x4 dot matrix (8 bits = one UTF-8 Braille
+    // character in U+2800..U+28FF).
+    static constexpr int kDotsPerCellX = 2; ///< Dot columns per terminal cell.
+    static constexpr int kDotsPerCellY = 4; ///< Dot rows per terminal cell.
+    static constexpr int kGridStepDots = kDotsPerCellY; ///< Grid line every cell row.
+
+    /// Unicode Braille bit for dot (dx, dy), dy from top to bottom:
+    ///   dot layout:  1 4     bit layout: 0 3
+    ///                2 5                 1 4
+    ///                3 6                 2 5
+    ///                7 8                 6 7
+    static constexpr int kDotBit[kDotsPerCellX][kDotsPerCellY] = {
+        {0, 1, 2, 6},
+        {3, 4, 5, 7},
+    };
+
+    // ---- Wave parameters (all lengths in Braille dots) -------------------
+    /// Vertical origin of both curves, as a fraction of the dot-grid height.
+    static constexpr double kCenterYRatio = 0.5;
+    /// Phase advance per advance() call, in radians (animation speed).
+    static constexpr double kPhaseStepRad = 0.17;
+
+    /// Wave 1 = center + sin(px * kWave1SpatialFreq + phase) * amplitude.
+    static constexpr double kWave1SpatialFreq = 0.17; ///< Angular frequency vs x (rad/dot).
+    static constexpr double kWave1AmplitudeRatio = 0.30; ///< Amplitude fraction of pixel_h.
+
+    /// Wave 2 = center + cos(px * kWave2SpatialFreq - phase * kWave2PhaseScale) * amplitude.
+    static constexpr double kWave2SpatialFreq = 0.11; ///< Angular frequency vs x (rad/dot).
+    static constexpr double kWave2AmplitudeRatio = 0.20; ///< Amplitude fraction of pixel_h.
+    static constexpr double kWave2PhaseScale = 0.7; ///< Phase multiplier (animation speed ratio).
+
+    /// Max vertical distance (in dots) from a dot center to a curve to light it.
+    static constexpr double kStrokeHalfThicknessDots = 0.70;
+
+    /// Vertical split between top and bottom foreground colors (fraction of h).
+    static constexpr double kColorSplitRatio = 0.5;
+
     int m_phase{0};
     bool m_grid{false};
 };

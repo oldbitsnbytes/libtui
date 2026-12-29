@@ -25,6 +25,7 @@ Toutes les évolutions notables de `libtui` sont consignées ici.
 - `CMakeLists.txt` : cible `tui` (`libtui.so`), sources/headers complets, liaison `sl` + `Threads::Threads`, installation des headers.
 - Organisation des sources : les éléments TUI (`widget`, `window`, `desktop`, `bitflags`) sont regroupés dans `sl/tui/elements/` ; includes internes alignés (`<sl/tui/elements/widget.h>`, `<sl/tui/elements/window.h>`, `<sl/tui/elements/desktop.h>`), `CMakeLists.txt` mis à jour.
 - `README.md` : rédaction complète en français — description du projet, architecture, modèle `tcell`, threading, prérequis/compilation, exemple minimal et feuille de route de ce qui reste à faire.
+- Démo `braille_widget` : constantes de rendu nommées et documentées (géométrie de cellule braille 2×4, table des bits Unicode, fréquences/amplitudes/phase des deux courbes, épaisseur du trait, ligne de grille et séparation des couleurs).
 
 ### Corrigé
 - `tcell` : durcissement du format 32 bits à référentiel fermé et des tags de source.

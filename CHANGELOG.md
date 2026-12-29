@@ -17,6 +17,7 @@ Toutes les évolutions notables de `libtui` sont consignées ici.
 
 ### Modifié
 - `sl::object` (libsl) : accès `children()` / `child_count()` / `parent_object()` (const et non-const), `parent<T>() const`, suppression de l'itérateur `_pos` fragile, `next()`/`previous()` robustes, `detach()` et destructeur corrigés (un enfant supprimé se retire de son parent ; le parent détruit ses enfants) ; ajout de `attach(new_parent)` (re-parentage sûr, rejet des cycles).
+- `libsl` (sous-module) mis à jour vers `b02cb17` : scanning numérique base 2/8/16 via `std::from_chars` (`rem::Invalid`/`rem::Overflow`), ajout des glyphes `gear` et `folder`, renommage `folder` → `open_folder` et correction de son nom dans `glyph_names`.
 - `console::cin` : réveil/arrêt propre via `eventfd` (`request_stop()`, `reset_stop()`, `stop_requested()`).
 - `keymap::parse` : prise en charge des buffers multi-événements (frappe rapide/collage) ; ESC seul → `ESCAPE`.
 - `elements/bitflags` : includes migrés vers `<sl/...>`, `Class` corrigé en 64 bits (opérateurs et `text`), textes robustes aux bits inconnus, `str<T>()` `const` ; enums nettoyés : `State::Null`/`Anchor::None` = 0, tous les états distincts (plus de collision `Focused`/`UnFocused`, `Pressed`/`Checked`).

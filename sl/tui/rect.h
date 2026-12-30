@@ -33,9 +33,10 @@ struct dim {
 struct rect
 {
 
-    point a{}; ///< Top Left point
-    point b{}; ///< Bottom Right point
-    point cursor{}; ///< {Internal cursor | a.x <= cursor.x <= width; a.y <= cursor.y <= height}
+    point a{}; ///< Top Left point (coordonnée absolue/inclusive)
+    point b{}; ///< Bottom Right point (coordonnée absolue/inclusive)
+    /// Curseur de dessin LOCAL au rect : 0 <= cursor.x < width, 0 <= cursor.y < height.
+    point cursor{0, 0};
 
     int width {0};
     int height{0};
@@ -53,15 +54,23 @@ struct rect
     rect& operator=(rect&& R) noexcept = default;
     std::string operator *() {return infos();}
     [[nodiscard]] int Area() const { return width * height; }
-    [[nodiscard]] bool Contains(const point& Pt) const { return Pt.x >= a.x && Pt.x <= b.x && Pt.y >= a.y && Pt.y <= b.y; }
-    [[nodiscard]] bool operator==(const rect& rhs) const { return Area() == rhs.Area(); }
+    /// Inclusion inclusive de @p Pt. Un rect de dimension nulle (ou inversé) ne contient aucun point.
+    [[nodiscard]] bool Contains(const point& Pt) const {
+        return width > 0 && height > 0
+            && Pt.x >= a.x && Pt.x <= b.x
+            && Pt.y >= a.y && Pt.y <= b.y;
+    }
+    [[nodiscard]] bool operator==(const rect& rhs) const {
+        return a == rhs.a && b == rhs.b && width == rhs.width && height == rhs.height;
+    }
     [[nodiscard]] bool operator!=(const rect& rhs) const { return !((*this) == rhs); }
 
     // Relational Assign operations :
-    rect& operator |= (const rect& rhs) { a = a.min(rhs.a); b = b.max(rhs.b); return *this; }
-    rect& operator &= (const rect& rhs) { a = a.max(rhs.a); b = b.min(rhs.b); return *this; }
-    rect& operator += (const rect& rhs) { a += rhs.a; b += rhs.b; return *this; }
-    rect& operator -= (const rect& rhs) { a -= rhs.a; b -= rhs.b; return *this; }
+    // Toutes ces opérations synchronisent width/height avec a/b via normalize().
+    rect& operator |= (const rect& rhs) { a = a.min(rhs.a); b = b.max(rhs.b); return normalize(); }
+    rect& operator &= (const rect& rhs) { a = a.max(rhs.a); b = b.min(rhs.b); return normalize(); }
+    rect& operator += (const rect& rhs) { a += rhs.a; b += rhs.b; return normalize(); }
+    rect& operator -= (const rect& rhs) { a -= rhs.a; b -= rhs.b; return normalize(); }
     rect& operator += (point Pt)
     {
         a += Pt;
@@ -97,10 +106,16 @@ struct rect
     [[nodiscard]] Integers::I32 Size() const { return width * height; }
 
     // Internal Public operations :
-    rect Local();
+    /// Copie locale du rect, ancrée en (0,0) avec les mêmes dimensions.
+    [[nodiscard]] rect Local() const;
+    /// Vrai si le rect ne couvre aucune cellule (dimension nulle ou négative).
+    [[nodiscard]] bool empty() const { return width <= 0 || height <= 0; }
+    /// Recalcule width/height depuis a/b et canonicalise les intersections vides
+    /// (a > b) en rect vide cohérent : width = height = 0, b = a - 1.
+    rect& normalize();
     rem::code Goto(const point& Pt);
     void    Home() { cursor = point{0,0}; }
-    operator bool() const {return width >=1 && height >=1; }
+    explicit operator bool() const { return width > 0 && height > 0; }
     bool operator++();
     bool operator++(int);
     bool operator--();

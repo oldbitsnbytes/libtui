@@ -187,16 +187,30 @@ rem::code canvas::resize(int _wh) {
  *         - A reference to the newly created `painter` object.
  */
 std::pair<rem::code,canvas::painter &>  canvas::new_painter(rect _dims) {
-    rect r = rect{0,0,width,height};
+    const rect bounds{0, 0, width, height};
     rem::code c = rem::code::Accepted;
-    if (_dims ) {
-        _dims = r & _dims;
-        if (!_dims) {
-            _dims=r;
+    rect target;
+
+    if (!_dims) {
+        // Rect demandé invalide/vide : le painter couvre toute la surface.
+        target = bounds;
+    } else {
+        target = bounds & _dims;
+        if (!target) {
+            // Aucune intersection : revenir à la surface entière mais signaler
+            // que la zone demandée était hors limites.
+            target = bounds;
             c = rem::code::Oob;
+        } else {
+            const bool exact = target.a == _dims.a
+                && target.width == _dims.width
+                && target.height == _dims.height;
+            // Clip partiel => dimensions ajustées (Oob), comme documenté.
+            c = exact ? rem::code::Accepted : rem::code::Oob;
         }
     }
-    auto* p = new painter(this,_dims,colors);
+
+    auto* p = new painter(this, target, colors);
     return {c, *p};
 }
 

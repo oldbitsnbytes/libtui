@@ -18,16 +18,25 @@ rect::rect(const point &PA, const point &PB) {
     height = PB.y - PA.y + 1;
 }
 
+rect& rect::normalize() {
+    if (a.x > b.x || a.y > b.y) {
+        // Intersection (ou composition) vide : ancrer en a et aligner b sur le
+        // motif des constructeurs rect{x,y,0,0} => b = a - 1. Contains() reste faux.
+        width = 0;
+        height = 0;
+        b = point{a.x - 1, a.y - 1};
+    } else {
+        width = b.x - a.x + 1;
+        height = b.y - a.y + 1;
+    }
+    return *this;
+}
+
 rect rect::operator&(const rect &rhs) const {
-    auto pa = a.max(rhs.a);
-    auto pb = b.min(rhs.b);
     rect r;
-    r.a.x = pa.x;
-    r.a.y = pa.y;
-    r.b.x = pb.x;
-    r.b.y = pb.y;
-    r.width = pb.x - pa.x + 1;
-    r.height = pb.y - pa.y + 1;
+    r.a = a.max(rhs.a);
+    r.b = b.min(rhs.b);
+    r.normalize();
     return r;
 }
 
@@ -51,9 +60,9 @@ std::string rect::operator*() const {
     return *Txt;
 }
 
-rect rect::Local()
+rect rect::Local() const
 {
-    return {{0,0}, dim{width, height}};
+    return rect{0, 0, width, height};
 }
 
 rem::code rect::Goto(const point& Pt)
@@ -65,33 +74,55 @@ rem::code rect::Goto(const point& Pt)
     return rem::Accepted;
 }
 
+// Avancement row-major du curseur LOCAL. Le curseur reste borné à
+// [0,width) x [0,height) ; un dépassement laisse le curseur sur la dernière
+// cellule valide et retourne false (le painter pose alors son itérateur en fin).
 bool rect::operator++()
 {
-    if (cursor.x < width)
-        return ( cursor.x++, true);
-    cursor.x=0;
-    return (*this)++;
+    if (width <= 0 || height <= 0)
+        return false;
+
+    if (cursor.x + 1 < width) {
+        ++cursor.x;
+        return true;
+    }
+    cursor.x = 0;
+    if (cursor.y + 1 < height) {
+        ++cursor.y;
+        return true;
+    }
+    cursor.x = width - 1;
+    cursor.y = height - 1;
+    return false;
 }
 
 bool rect::operator++(int)
 {
-    if (cursor.y < height) return ( cursor.y++, true);
-    cursor.y = height-1;
-    return false;
+    return ++(*this);
 }
 
 bool rect::operator--()
 {
-    if (cursor.x > 0) return ( cursor.x--, true);
-    cursor.x=width-1;
-    return (*this)--;
+    if (width <= 0 || height <= 0)
+        return false;
+
+    if (cursor.x > 0) {
+        --cursor.x;
+        return true;
+    }
+    if (cursor.y > 0) {
+        cursor.x = width - 1;
+        --cursor.y;
+        return true;
+    }
+    cursor.x = 0;
+    cursor.y = 0;
+    return false;
 }
 
 bool rect::operator--(int)
 {
-    if (cursor.y > 0) return ( cursor.y--, true);
-    cursor.y = 0;
-    return false;
+    return --(*this);
 }
 
 rem::code rect::can_push(point& Pt) const

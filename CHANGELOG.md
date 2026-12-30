@@ -22,6 +22,25 @@ Toutes les évolutions notables de `libtui` sont consignées ici.
 ### Corrigé
 - `application` : instanciation correcte des membres dépendants (`event_queue`, `event_loop`, `input_thread`, `renderer`, `desktop`), codes de sortie et arrêt propre du ticker/input/console.
 - `modules/libsl/CMakeLists.txt` : retrait d'une entrée accidentelle des fichiers `application.*` dans la cible `sl` (ils appartiennent uniquement à la cible `tui`).
+- Chasse aux bugs **Clamp/Clip/Oob** — lot 1, `rect` (`sl/tui/rect.h/.cxx`) :
+  - `operator&` renvoie un rect vide canonicalisé quand l'intersection est nulle (`width = height = 0`, `b = a - 1`) au lieu de conserver des dimensions négatives ; `Area()` ne peut plus redevenir positive par double négation et `Contains()` reste faux sur une intersection vide. Ajout de `normalize()` (recalcule `width/height` depuis `a/b`) et `empty()`.
+  - `operator&=`, `operator|=` et `operator+=`/`-=` (version rect) synchronisent désormais `width/height` avec `a/b` via `normalize()` ; ils ne laissent plus les dimensions désynchronisées des coins.
+  - `Contains()` exige des dimensions strictement positives : un rect nul ou default (les membres `point` démarrent à `-1,-1`) ne contient plus accidentellement `(0,0)` ou `(-1,-1)` ; le bord inférieur/droit reste inclusif (`b`).
+  - `operator==` compare la zone complète (`a`, `b`, `width`, `height`) au lieu de la seule `Area()` : deux rects de même surface mais de positions différentes sont désormais distincts.
+  - `Local()` passe `const` ; `operator bool()` est `explicit` (les usages `if (!rect)` restent valides).
+  - Curseur : `cursor` est initialisé à `{0,0}` (il héritait du `(-1,-1)` par défaut de `point`) ; les `operator++/--` de `rect` implantent un parcours row-major borné à `[0,width) × [0,height)`, avec retour à la ligne et maintien sur la dernière/première cellule en signalant la fin (plus de `cursor.x == width` hors zone). `widget::set_geometry` réinitialise aussi `cursor` à `{0,0}`.
+- Chasse aux bugs **Clip/Oob** — lot 2, `canvas::painter` (`sl/tui/tcio/canvas.h`, `canvas.painter.cxx`) et `canvas::new_painter` (`canvas.cxx`) :
+  - Constructeur : `geometry.cursor` initialisé à `{0,0}`, pointeur initial borné dans le canvas, membre `end` aligné sur `buffer.end()` ; un rect vide ou hors canvas rend le painter inoffensif (les écritures sont ignorées) au lieu de calculer un itérateur avant `begin()`.
+  - Toutes les écritures (`operator<<` cellule, `char*`, `string_view`, couleurs, glyphe, cadre) vérifient que `ptr` est valide ; `operator<<(const tcell&)` ne déréférence plus un itérateur de fin.
+  - `operator<<(point)` interprète `_pt` comme des coordonnées **locales** et stocke un curseur local (l'ancien code ajoutait `geometry.a` puis le réajoutait dans `operator++`/`to()`, provoquant un double décalage) ; `to()` met également à jour `geometry.cursor`.
+  - `operator++/--` synchronisent `ptr` sur `cursor + a` via un helper centralisé ; en fin de rect, `ptr` pointe sur `buffer.end()` au lieu de laisser écrire dans la cellule voisine hors clip après la dernière colonne.
+  - `clear()` remplit chaque ligne du rect en recalculant le départ (l'ancien `std::fill_n(ptr, geometry.width, ...)` dans la boucle `y` réutilisait le même pointeur et ne remplissait qu'une seule ligne).
+  - `operator<<(const char*)` et `(std::string_view)` écrivent en boucle avec retour à la ligne row-major et clip en fin de rect ; `string_view` n'est plus transmis à `std::strlen`.
+  - Glyphes larges : l'index `grapheme` est borné sur `glyph::table.size()` ; la cellule fantôme `Skip` n'est posée que si une colonne existe encore à droite **dans le rect**, évitant de marquer la première cellule de la ligne suivante après un wrap.
+  - `operator<<(rect)` clippe le cadre contre `geometry.Local()` et utilise les coordonnées `_rect.a`/`_rect.b` pour les coins et les boucles (un sous-rect décalé était dessiné depuis `x=1`/`y=1`).
+  - `operator[](point)` (lecture ponctuelle) valide les bornes locales **et** canvas et retourne `Oob`/`end()` sinon.
+  - `canvas::new_painter` : un rect demandé vide couvre désormais la surface entière (au lieu de construire un painter ancré en `(-1,-1)`) ; un clip partiel retourne `rem::code::Oob` conformément au commentaire (seul le rejet total le faisait auparavant), et le painter retourné reste utilisable.
+- Vérifications (2026-12-30) : build CMake complet sans warning (`libtui.so`, démo, playground) et `libtui-demo --snapshot 100 30` OK ; tests ciblés sous ASan/UBSan dans `/tmp/opencode` — `test_rect_painter` (259 assertions : intersections, opérateurs composés, `Contains`/`==`, curseur, écritures clippées, `clear` multilinge, `point`/`to`/`[]`, wrap, Oob, glyphe large) et `test_regression` (255 assertions : géométrie `widget`, clip de `paint_tree`, `window::composite` à origine négative, `desktop::compose`/dirty/move/resize/destroy), aucune erreur sanitizer.
 
 ## [Non publié] — 2026-12-29
 

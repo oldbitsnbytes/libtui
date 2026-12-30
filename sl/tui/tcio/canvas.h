@@ -19,6 +19,7 @@
 #pragma once
 #include <sl/tui/tcio/tcell.h>
 #include <sl/tui/rect.h>
+#include <cstddef>
 #include <memory>
 
 namespace sl::tui {
@@ -66,9 +67,24 @@ struct  canvas {
         tcell       cellattr{}; ///< Attributs courants de la cellule ( couleurs et style. )
 
         painter()=default;
-        painter(canvas* _dc, rect _rect, color::pair _colors): dc(_dc), geometry(_rect), colors(_colors) {
-            ptr = dc->buffer.begin() + geometry.a.x + geometry.a.y * dc->width;
-            end = ptr + geometry.width * geometry.height;
+        painter(canvas* _dc, rect _rect, color::pair _colors)
+            : colors(_colors), geometry(_rect), dc(_dc) {
+            // Le curseur de geometry est LOCAL au rect ; l'origine geometry.a
+            // est, elle, absolue dans le canvas.
+            geometry.cursor = {0, 0};
+            end = dc ? dc->buffer.end() : tcell::iterator{};
+            if (dc && geometry.width > 0 && geometry.height > 0
+                && geometry.a.x >= 0 && geometry.a.y >= 0
+                && geometry.a.x + geometry.width <= dc->width
+                && geometry.a.y + geometry.height <= dc->height) {
+                ptr = dc->buffer.begin()
+                    + static_cast<std::ptrdiff_t>(geometry.a.y) * dc->width
+                    + geometry.a.x;
+            } else {
+                // Rect vide ou hors canvas : le painter reste inoffensif,
+                // ptr pointe sur end() et toutes les écritures sont ignorées.
+                ptr = end;
+            }
         }
 
 #pragma region drawing

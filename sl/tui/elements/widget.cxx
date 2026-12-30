@@ -67,7 +67,7 @@ rem::code widget::set_geometry(const rect& r) {
         m_geometry.a.x + m_geometry.width - 1,
         m_geometry.a.y + m_geometry.height - 1
     };
-    m_geometry.cursor = {};
+    m_geometry.cursor = point{0, 0};
     invalidate();
     return rem::code::Accepted;
 }

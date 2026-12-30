@@ -8,6 +8,17 @@
 
 
 namespace sl::tui {
+
+namespace {
+
+/// Unicode Braille bit index for a dot in a 2x4 cell.
+constexpr int kBrailleDotBit[2][4] = {
+    {0, 1, 2, 6},
+    {3, 4, 5, 7},
+};
+
+} // namespace
+
 canvas::~canvas() {
     buffer.clear();
 }
@@ -89,6 +100,59 @@ std::string canvas::line(int _line, int _start_offset, int _end_offset)  {
     }
     s += "\x1b[0m";
     return s;
+}
+
+
+bool canvas::get_pixel(int _x, int _y) const noexcept {
+    if (width <= 0 || height <= 0
+        || _x < 0 || _y < 0 || _x >= width * 2 || _y >= height * 4) {
+        return false;
+    }
+
+    const auto index = static_cast<std::size_t>(_y / 4)
+        * static_cast<std::size_t>(width)
+        + static_cast<std::size_t>(_x / 2);
+    if (index >= buffer.size()) {
+        return false;
+    }
+
+    const tcell& cell = buffer[index];
+    if (cell.source_tag() != tcell::Braille) {
+        return false;
+    }
+
+    const u32 bit = 1u << kBrailleDotBit[_x % 2][_y % 4];
+    return (cell.d & bit) != 0;
+}
+
+rem::code canvas::set_pixel(int _x, int _y, bool _on) noexcept {
+    if (width <= 0 || height <= 0
+        || _x < 0 || _y < 0 || _x >= width * 2 || _y >= height * 4) {
+        return rem::code::Oob;
+    }
+
+    const auto index = static_cast<std::size_t>(_y / 4)
+        * static_cast<std::size_t>(width)
+        + static_cast<std::size_t>(_x / 2);
+    if (index >= buffer.size()) {
+        return rem::code::Oob;
+    }
+
+    tcell& cell = buffer[index];
+    const u32 bit = 1u << kBrailleDotBit[_x % 2][_y % 4];
+
+    if (_on) {
+        if (cell.source_tag() != tcell::Braille) {
+            cell.d = (cell.d & ~(tcell::TagMask | tcell::CharMask))
+                | tcell::Braille | bit;
+        } else {
+            cell.d |= bit;
+        }
+    } else if (cell.source_tag() == tcell::Braille) {
+        cell.d &= ~bit;
+    }
+
+    return rem::code::Ok;
 }
 
 

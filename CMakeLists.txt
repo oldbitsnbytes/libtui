@@ -35,6 +35,7 @@ set(HEADERS
     ${SRC_PREFIX}/tcio/keymap.h
     ${SRC_PREFIX}/tcio/mouse.h
     ${SRC_PREFIX}/tcio/tcell.h
+    ${SRC_PREFIX}/application.h
 )
 
 set(SOURCES
@@ -59,6 +60,8 @@ set(SOURCES
     ${SRC_PREFIX}/tcio/keymap.cxx
     ${SRC_PREFIX}/tcio/mouse.cxx
     ${SRC_PREFIX}/tcio/tcell.cxx
+    ${SRC_PREFIX}/application.cxx
+
 )
 
 add_subdirectory(modules/libsl)

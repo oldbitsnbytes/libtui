@@ -40,6 +40,23 @@ struct  canvas {
     std::string line(int _line);
     [[nodiscard]] std::string line(int _line, int _start_offset, int _end_offset) ;
 
+    /// Braille pseudo-pixel access. One canvas cell holds a 2x4 dot matrix,
+    /// so pixel coordinates span [0, width * 2) x [0, height * 4).
+    /// get_pixel() returns false for out-of-bounds pixels or cells that are
+    /// not Braille cells.
+    [[nodiscard]] bool get_pixel(int _x, int _y) const noexcept;
+    [[nodiscard]] bool get_pixel(point _pt) const noexcept {
+        return get_pixel(_pt.x, _pt.y);
+    }
+
+    /// Sets or clears a Braille pseudo-pixel. Returns rem::code::Oob when the
+    /// pixel coordinates are outside the canvas. Turning a pixel on converts
+    /// the target cell to a Braille cell while preserving its colors/styles.
+    rem::code set_pixel(int _x, int _y, bool _on = true) noexcept;
+    rem::code set_pixel(point _pt, bool _on = true) noexcept {
+        return set_pixel(_pt.x, _pt.y, _on);
+    }
+
     struct painter {
         color::pair colors{};
         rect        geometry{};

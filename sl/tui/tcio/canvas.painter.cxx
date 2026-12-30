@@ -7,17 +7,24 @@
 
 
 namespace sl::tui {
+
+
 canvas::painter & canvas::painter::clear() {
-    ptr = dc->at(geometry.a);
+    auto [c, i] = dc->to(geometry.a);
+    if (c != rem::Ready) {
+        log::error << c << log::eol;
+        return *this;
+    }
+    ptr = i;
     for (int y = 0; y < geometry.height; ++y)
-        std::fill(ptr, ptr + geometry.width, tcell(' ') << colors);
+        std::fill_n(ptr, geometry.width, tcell(' ') << colors);
    home();
     return *this;
 }
 
 canvas::painter & canvas::painter::home() {
     geometry.cursor = {0,0};
-    ptr = dc->at(geometry.a);
+    ptr = (*dc)[geometry.a];
     return *this;
 }
 
@@ -106,23 +113,23 @@ canvas::painter & canvas::painter::operator<<(rect _rect) {
     if (!_rect) _rect = {0,0,geometry.width,geometry.height};
     home();
     *this << sl::border_glyphes_set::TopLeft;
-    at({_rect.b.x,0});
+    to({_rect.b.x,0});
     *this << sl::border_glyphes_set::TopRight;
-    at({_rect.b.x,_rect.b.y});
+    to({_rect.b.x,_rect.b.y});
     *this << sl::border_glyphes_set::BottomRight;
-    at({0,_rect.b.y});
+    to({0,_rect.b.y});
     *this << sl::border_glyphes_set::BottomLeft;
     for (int x=1; x < _rect.width-1; ++x) {
-        at({x,_rect.a.y});
+        to({x,_rect.a.y});
         *this << border_glyphes_set::Horizontal;
-        at({x,_rect.b.y});
+        to({x,_rect.b.y});
         *this << border_glyphes_set::Horizontal;
     }
 
     for (int y=1; y < _rect.height-1; ++y) {
-        at({_rect.a.x,y});
+        to({_rect.a.x,y});
         *this << border_glyphes_set::Vertical;
-        at({_rect.b.x,y});
+        to({_rect.b.x,y});
         *this << border_glyphes_set::Vertical;
     }
 
@@ -180,9 +187,15 @@ bool canvas::painter::operator--(int) {
     return p!=dc->buffer.end();
 }
 
-tcell::iterator canvas::painter::at(point _pt) {
-    ptr = (*dc)[_pt+geometry.a];
-    return ptr;
+
+std::pair<rem::code, tcell::iterator> canvas::painter::to(point pt)
+{
+    if (!geometry.Local()[pt])
+        return {rem::Rejected, dc->buffer.end()};
+    ptr = (*dc)[pt+geometry.a];
+    return {rem::Ready, ptr};
 }
+
+
 }
 

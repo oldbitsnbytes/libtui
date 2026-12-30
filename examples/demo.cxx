@@ -46,6 +46,13 @@ rect canvas_bounds(const canvas& target) {
     return rect{0, 0, target.width, target.height};
 }
 
+void put_cell(canvas& target, point pos, const tcell& cell) {
+    auto [code, it] = target.to(pos);
+    if (code == rem::Ready) {
+        *it = cell;
+    }
+}
+
 void fill_area(canvas& target, const rect& area, const rect& clip,
                color::pair colors, char glyph = ' ') {
     const rect vis = area & clip & canvas_bounds(target);
@@ -56,7 +63,7 @@ void fill_area(canvas& target, const rect& area, const rect& clip,
     cell = glyph;
     for (int y = vis.a.y; y <= vis.b.y; ++y) {
         for (int x = vis.a.x; x <= vis.b.x; ++x) {
-            *target.at(point{x, y}) = cell;
+            put_cell(target, point{x, y}, cell);
         }
     }
 }
@@ -75,7 +82,7 @@ void draw_text(canvas& target, const rect& clip, point pos,
                 cell.d |= tcell::Underline;
             }
             cell = static_cast<char>(ch);
-            *target.at(pos) = cell;
+            put_cell(target, pos, cell);
         }
         ++pos.x;
     }
@@ -94,7 +101,7 @@ void draw_frame_box(canvas& target, const rect& clip, const rect& box,
         }
         tcell cell{colors};
         cell << glyph;
-        *target.at(p) = cell;
+        put_cell(target, p, cell);
     };
 
     put(box.a.x, box.a.y, border_glyphes_set::TopLeft);
@@ -118,14 +125,14 @@ void draw_glyph(canvas& target, const rect& clip, point& pos,
     if (clip.Contains(pos) && bounds.Contains(pos)) {
         tcell cell{colors};
         cell << glyph;
-        *target.at(pos) = cell;
+        put_cell(target, pos, cell);
     }
     if (width > 1) {
         const point next{pos.x + 1, pos.y};
         if (clip.Contains(next) && bounds.Contains(next)) {
             tcell skip{colors};
             skip.d |= tcell::Skip;
-            *target.at(next) = skip;
+            put_cell(target, next, skip);
         }
     }
     pos.x += width;
@@ -335,7 +342,7 @@ public:
                     if (clip.Contains(p) && bounds.Contains(p)) {
                         tcell cell{grid_colors};
                         cell = '.';
-                        *target.at(p) = cell;
+                        put_cell(target, p, cell);
                     }
                 }
             }
@@ -386,7 +393,7 @@ public:
                 cell.d = (cell.d & ~(tcell::TagMask | tcell::CharMask))
                     | tcell::Braille
                     | (static_cast<u32>(mask) & tcell::CharMask);
-                *target.at(p) = cell;
+                put_cell(target, p, cell);
             }
         }
     }

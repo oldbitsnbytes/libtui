@@ -49,24 +49,24 @@ public:
     ~widget() override = default;
 
     // ----- geometry -------------------------------------------------------
-    [[nodiscard]] const rect& geometry() const noexcept { return m_geometry; }
-    virtual rem::code set_geometry(const rect& r);
-    rem::code set_position(const point& p);
-    rem::code set_size(const dim& d);
+    [[nodiscard]] const rect&   geometry() const noexcept { return m_geometry; }
+    virtual rem::code           set_geometry(const rect& r);
+    rem::code                   set_position(const point& p);
+    rem::code                   set_size(const dim& d);
 
     /// Rectangle occupied by children, in this widget's local coordinates.
-    [[nodiscard]] virtual rect content_local_rect() const;
+    [[nodiscard]] virtual rect  content_local_rect() const;
     /// Rectangle occupied by this widget in root/screen coordinates.
-    [[nodiscard]] rect absolute_rect() const;
-    [[nodiscard]] point absolute_origin() const;
+    [[nodiscard]] rect          absolute_rect() const;
+    [[nodiscard]] point         absolute_origin() const;
     /// Content rectangle in root/screen coordinates.
-    [[nodiscard]] rect content_rect() const;
-    [[nodiscard]] bool contains_absolute(const point& p) const;
+    [[nodiscard]] rect          content_rect() const;
+    [[nodiscard]] bool          contains_absolute(const point& p) const;
 
     // ----- flags / state --------------------------------------------------
     [[nodiscard]] bits::bitflags& flags() noexcept { return m_flags; }
     [[nodiscard]] const bits::bitflags& flags() const noexcept { return m_flags; }
-    void set_flags(bits::bitflags flags);
+    void                        set_flags(bits::bitflags flags);
 
     [[nodiscard]] bool is_visible() const;
     [[nodiscard]] bool is_enabled() const;

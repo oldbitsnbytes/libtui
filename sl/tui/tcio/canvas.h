@@ -38,7 +38,7 @@ struct  canvas {
     canvas(point _dimensions, color::pair _colors);
 
     std::string line(int _line);
-    std::string line(int _line, int _start_offset, int _end_offset);
+    [[nodiscard]] std::string line(int _line, int _start_offset, int _end_offset) ;
 
     struct painter {
         color::pair colors{};
@@ -54,7 +54,7 @@ struct  canvas {
             end = ptr + geometry.width * geometry.height;
         }
 
-        #pragma region drawing
+#pragma region drawing
         painter& clear();
         painter& home();
 
@@ -69,22 +69,24 @@ struct  canvas {
         painter& operator << (border_glyphes_set::index _frame);
         painter& operator << (point _pt);       ///< Positionnement &agrave; la valeur de _pt ( en local, assign&eacute; au cursor du rectangle ).
         painter& operator << (rect _rect);      ///< Dessiner un cadre (tux:boxes) dont les dimensions sont données par _rect.
+#pragma endregion
+
         std::pair<rem::code, tcell::iterator> operator [](point _pt); ///< 'peek' indépendant du positionnement interne.
-        #pragma endregion drawing
         bool operator ++();
         bool operator ++(int);
         bool operator --();
         bool operator --(int);
-        tcell::iterator at(point _pt);
+
+        std::pair<rem::code, tcell::iterator> to(point pt);
 
     };
 
-    rem::code allocate();
+    rem::code init();
     rem::code resize(int _wh);
     std::pair<rem::code,painter&> new_painter(rect _dims);
     rem::code   release_painter(painter& _painter);
     tcell::iterator operator [](point _pt);
-    tcell::iterator at(point _pt);
+    std::pair<rem::code,tcell::iterator> to(point _pt);
     std::vector<rect> dirty_areas{};
 
 };

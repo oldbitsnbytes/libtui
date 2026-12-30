@@ -4,7 +4,7 @@
 
 #include <sl/tui/tcio/canvas.h>
 
-
+#include <algorithm>
 
 
 namespace sl::tui {
@@ -24,11 +24,12 @@ std::string canvas::line(int _line) {
     }
 
     std::string s;
-    auto p = at({0,_line});
-    auto current_colors = p->colors();
+    auto [c,i] = to({0,_line});
+    if (c != rem::Ready) return {};
+    auto current_colors = i->colors();
     s += color::ansi::pair(current_colors);
     for (int x = 0; x < width; ++x) {
-        auto cell_colors = p->colors();
+        auto cell_colors = i->colors();
         if (cell_colors != current_colors) {
             if (current_colors.Fg != cell_colors.Fg) {
                 s+= color::ansi::fg(cell_colors.Fg);
@@ -38,14 +39,14 @@ std::string canvas::line(int _line) {
             }
             current_colors = cell_colors;
         }
-        s += **p++;
-        if (p->is_skip()) { ++p; ++x; continue; }
+        s += **i++;
+        if (i->is_skip()) { ++i; ++x; continue; }
     }
     s += "\x1b[0m";
     return s;
 }
 
-std::string canvas::line(int _line, int _start_offset, int _end_offset) {
+std::string canvas::line(int _line, int _start_offset, int _end_offset)  {
     if (_line < 0 || _line >= height) {
         log::error << rem::this_location() << " - line number " << color::HotPink4 << _line << color::R << " is out of range" << log::eol;
         return "";
@@ -67,7 +68,8 @@ std::string canvas::line(int _line, int _start_offset, int _end_offset) {
         log::error << rem::this_location() << " - end offset " << color::HotPink4 << _end_offset << color::R << " is greater than width " << color::HotPink4 << width << color::R << log::eol;
         return "";
     }
-    auto p = at({_start_offset,_line});
+    auto [c,p] = to({_start_offset,_line});
+    if (c != rem::Ready) return {};
     auto current_colors = p->colors();
     std::string s;
     s += color::ansi::pair(current_colors);
@@ -90,9 +92,9 @@ std::string canvas::line(int _line, int _start_offset, int _end_offset) {
 }
 
 
-rem::code canvas::allocate() {
+rem::code canvas::init() {
     buffer.resize(width * height);
-    std::fill(buffer.begin(), buffer.end(), tcell{' '} << colors);
+    std::ranges::fill(buffer, tcell{' '} << colors);
 
     return rem::code::Ok;
 }
@@ -130,7 +132,7 @@ std::pair<rem::code,canvas::painter &>  canvas::new_painter(rect _dims) {
             c = rem::code::Oob;
         }
     }
-    painter* p = new painter(this,_dims,colors);
+    auto* p = new painter(this,_dims,colors);
     return {c, *p};
 }
 
@@ -161,7 +163,14 @@ tcell::iterator canvas::operator[](point _pt) {
     return buffer.begin() + (_pt.y * width + _pt.x);
 }
 
-tcell::iterator canvas::at(point _pt) {
-    return (*this)[_pt];
+
+
+std::pair<rem::code, tcell::iterator> canvas::to(point _pt) {
+    if (!rect{0,0,width,height}[_pt])
+        return {rem::Rejected,buffer.end()};
+    ptr = (*this)[_pt];
+    return {rem::Ready, ptr};
 }
+
+
 }// namespace sl::tui

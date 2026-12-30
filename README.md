@@ -10,9 +10,10 @@ Standalone C++23 **TUI (Text User Interface)** framework for POSIX/ANSI terminal
 The TUI foundation is operational and covers:
 
 - **32-bit `tcell`** with a closed referential: low byte = ASCII code or index into a tagged glyph catalog, fg/bg bytes = 8-bit palette, high byte = source tags + attributes.
-- **Canvas / painter**: 2D buffer of `tcell`, painting via `painter` (`<<` strings, colors, glyphs, frames), dirty areas (`dirty_areas`).
+- **Canvas / painter**: 2D buffer of `tcell`, painting via `painter` (`<<` strings, colors, glyphs, frames), dirty areas (`dirty_areas`), and Braille pseudo-pixel addressing (`get_pixel()` / `set_pixel()`, 2×4 dots per cell).
 - **Widget hierarchy**: `widget` (base of all elements), `window` (top-level/floating with private backbuffer), `desktop` (standalone root compositor).
 - **`desktop` compositor**: window z-order management, keyboard focus, activation, mouse hit-testing, event propagation, composition, and minimal dirty rect computation by comparing `tcell::d`.
+- **`application` lifecycle**: orchestrates `console`, `event_queue`, `input_thread`, `event_loop`, `renderer`/worker pool, `desktop`, and an optional message ticker, with `setup()` / `on_event()` / `on_tick()` / `teardown()` hooks and clean `run()` / `stop()` / `request_quit()` handling.
 - **Input pipeline**: `console::cin` (dedicated input thread), `keymap`/`mouse` (keyboard/mouse decoding), `event`, `event_queue`, `input_thread`, `event_loop`.
 - **Rendering**: sequential `renderer` or configurable worker pool, parallel tile/line encoding, single terminal write on the output fd.
 - **Themes**: `colors_db` (`themes → elements → states`) with a simplified API (`find`, `color`, `set_color`, `has_theme`, `has_element`) and auto-initialization.
@@ -27,13 +28,14 @@ Development runtime tests cover the foundations, `tcell`, `colors_db`, `widget`/
 |---|---|---|
 | Geometry | `sl/tui/point.*`, `sl/tui/rect.*` | Points, dimensions, rectangles, intersection/clipping, iteration. |
 | Cell & glyphs | `sl/tui/tcio/tcell.*` | 32-bit cell, source tags, UTF-8 rendering (ASCII, graphemes, frames, braille). |
-| Surface | `sl/tui/tcio/canvas.*`, `canvas.painter.cxx` | 2D cell buffer, `painter`, dirty areas. |
+| Surface | `sl/tui/tcio/canvas.*`, `canvas.painter.cxx` | 2D cell buffer, `painter`, dirty areas, Braille pseudo-pixels (`get_pixel`/`set_pixel`). |
 | Terminal | `sl/tui/tcio/console.*` | Termios, geometry, title, cursor, mouse, `console::cin` (poll/eventfd). |
 | Input | `sl/tui/tcio/keymap.*`, `mouse.*` | Keyboard and mouse sequence decoding. |
 | Events | `sl/tui/event.*`, `event_queue.*`, `input_thread.*`, `event_loop.*` | Thread-safe queue, input thread, main loop. |
 | Rendering | `sl/tui/renderer.*`, `sl/tui/thread_pool.*` | ANSI encoding of dirty areas, optional parallel tiles. |
 | Widgets | `sl/tui/elements/widget.*`, `window.*` | Widget tree, relative/absolute geometry, flags, focus, paint/clip, backbuffer. |
 | Compositor | `sl/tui/elements/desktop.*` | Standalone root: windows, z-order, focus, dispatch, composition, dirty rects, `run()`. |
+| Application | `sl/tui/application.*` | Full application lifecycle: console, input/event loop, renderer pool, desktop, hooks and optional ticker. |
 | Themes | `sl/tui/colors_db.*`, `sl/tui/elements/bitflags.*` | Theme/element/state color database, states/anchors/classes. |
 | Commands | `sl/tui/command.*` | Command registry and command events. |
 
@@ -53,7 +55,7 @@ Associated catalogs:
 - `ASCII` → byte = ASCII code;
 - `Img` → `glyph::table` / `grapheme` (`glyphs.h/.cxx`);
 - `Frame` → `border_glyphes_set` (index `0..10`);
-- `Braille` → `U+2800..U+28FF` pattern (actual UTF-8 encoding in the cell);
+- `Braille` → `U+2800..U+28FF` pattern (actual UTF-8 encoding in the cell); each cell is a 2×4 dot matrix, addressable through `canvas::get_pixel(x, y)` / `canvas::set_pixel(x, y, on)` in `[0, width*2) × [0, height*4)` (the Unicode bit order is `{0,1,2,6}` for the left column and `{3,4,5,7}` for the right column);
 - `Accent` → tag reserved for the future `accent_fr` catalog (renders empty for now);
 - `TRGB` → **experimental**, with no 24-bit RGB payload in the cell.
 
@@ -62,6 +64,7 @@ Associated catalogs:
 - The **main thread** owns UI state and scheduling: widget tree, `desktop`, focus, `compose()`, `dispatch_event()`, logical rendering.
 - A dedicated **input thread** owns `console::cin` and pushes events into `event_queue`.
 - The **renderer** can encode line slices in a worker pool; workers never access the widget tree.
+- An optional **ticker thread** (enabled with `application::set_tick_interval()`) pushes `ev_message` events at a fixed interval for animations.
 - A **single writer** writes to the terminal output fd, in a deterministic order.
 
 ## Prerequisites and build
@@ -81,7 +84,7 @@ cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug
 cmake --build build -j
 ```
 
-The repository produces the shared library `libtui` (CMake target `tui`) and `libsl` from `modules/libsl`. It also builds the interactive demo `libtui-demo` (target `libtui_demo`, disable with `-DLIBTUI_BUILD_DEMO=OFF`).
+The repository produces the shared library `libtui` (CMake target `tui`) and `libsl` from `modules/libsl`. It also builds the interactive demo `libtui-demo` (target `libtui_demo`, disable with `-DLIBTUI_BUILD_DEMO=OFF`) and the `playground` test scaffold (target `playground`, disable with `-DLIBTUI_BUILD_PLAYGROUND=OFF`; currently an empty `rem::NotImplemented` harness).
 
 > `libsl` requires a `log logger(...)` instance to exist before any `log::*` use (otherwise undefined behavior/crash in the logger).
 
@@ -130,30 +133,63 @@ int main() {
 }
 ```
 
-For an interactive application, wire up `event_queue` + `input_thread` + `event_loop` and use `desktop::dispatch_event()` / `desktop::render()` (or `desktop::run(loop, renderer)`) on the main thread.
+For an interactive application, subclass `sl::tui::application` instead of wiring everything manually. `application::run()` owns the console setup/restore, starts the input thread and renderer pool, runs the event loop and renders dirty areas:
+
+```cpp
+#include <sl/tui/application.h>
+#include <sl/log.h>
+
+using namespace sl;
+using namespace sl::tui;
+
+class my_app : public application {
+public:
+    my_app() : application("my-app") {}
+
+    rem::code setup() override {
+        if (!desktop().create_window("main", rect{2, 1, 40, 12})) {
+            return rem::code::Failed;
+        }
+        set_tick_interval(std::chrono::milliseconds(120)); // optional animation tick
+        return rem::code::Ok;
+    }
+
+    void on_tick() override { /* update widgets / invalidate */ }
+    bool on_event(event& ev) override { return application::on_event(ev); }
+};
+
+int main() {
+    class log logger("/tmp/my-app.log"); // required before any libsl log::*
+    my_app app;
+    return app.run() == rem::code::Ok ? 0 : 1;
+}
+```
+
+The lower-level pieces remain available (`event_queue`, `input_thread`, `event_loop`, `renderer`, `desktop::dispatch_event()`, `desktop::render()`, `desktop::run(loop, renderer)`) when you need custom orchestration. `canvas::get_pixel(x, y)` returns whether a Braille dot is lit, and `canvas::set_pixel(x, y, on)` updates it, returning `rem::code::Oob` outside the pseudo-pixel bounds.
 
 ## What remains to be done
 
 - **`canvas` class**: deepen, refine and redesign.
-- **Widgets**: All widgets are roughly at the beginning. No definitive design yet. 
+- **Widgets**: All widgets are roughly at the beginning. No definitive design yet.
 - **Glyph catalogs**:
   - add the `accent_fr` catalog and wire up the `Accent` tag;
   - integrate `unicode_glyphs_table.i.h` and leverage `width`/`Skip` for wide glyphs;
-  - design the **braille pseudo-pixel** canvas (the `Braille` cell already encodes `U+2800..U+28FF`, but the pattern canvas has not been started; code fragments to reintegrate).
+  - build higher-level **braille pseudo-pixel** widgets/overlays on top of `canvas::get_pixel()` / `canvas::set_pixel()`.
 - **`TRGB`**: decide its fate (uncontrolled experiment, no 24-bit RGB payload in a 32-bit cell): isolate it, remove it, or define a compatible format.
   - Actually used to indicate to use the RGB components of the xTerm256 colors table instead of the index number of the xTerm256.  
 - **Tests**: Eventually, integrate the runtime tests into the repository (CMake/CTest) and broaden coverage (widgets, rendering, input, resize, edge cases).
-- **Application lifecycle**: clarify clean shutdown of the event loop and commands (quit), dimension/resize handling, and stabilization of the public API.
+- **Application lifecycle**: refine dimension/resize handling, command/quit integration, and stabilization of the public `application` API.
 - **Documentation**: usage examples, guide to creating widgets and themes.
 
 ## Repository layout
 
 ```text
-sl/tui/                 TUI core (events, rendering, geometry, themes, commands)
+sl/tui/                 TUI core (events, rendering, geometry, themes, commands, application)
 sl/tui/tcio/            terminal, canvas, tcell, console, keymap, mouse
 sl/tui/elements/        widget, window, desktop, bitflags
 modules/libsl/          libsl submodule (sl::object, log, colors, glyphs, rem...)
 examples/demo.cxx       interactive demo and snapshot mode (`libtui-demo`)
+playground/             test/demo scaffold (`playground`, empty of tests for now)
 CHANGELOG.md            history of notable changes
-CMakeLists.txt          tui target, demo, and installation
+CMakeLists.txt          tui target, demo/playground options, and installation
 ```

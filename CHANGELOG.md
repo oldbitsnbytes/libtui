@@ -2,6 +2,27 @@
 
 Toutes les évolutions notables de `libtui` sont consignées ici.
 
+## [Non publié] — 2026-12-30
+
+### Ajouté
+- `application` (`sl/tui/application.h/.cxx`, ajoutée à la cible `tui`) : orchestrateur complet d'application TUI possédant `console`, `event_queue`, `event_loop`, `input_thread`, `renderer` (pool de workers) et `desktop`.
+  - Cycle de vie : `begin()`, `run()`, `stop()`, `request_quit()`, `quit_requested()`, avec restauration console/terminal et arrêt propre des threads.
+  - Hooks protégés : `setup()` (construction de l'UI), `teardown()`, `on_event()` (dispatch vers le `desktop` par défaut), `on_tick()`.
+  - Accesseurs : `console()`, `events()`, `loop()`, `input()`, `renderer()`, `desktop()`, `instance()`, `args()`, `env()`.
+  - Ticker optionnel via `set_tick_interval()` poussant des `ev_message` pour les animations.
+- `canvas::get_pixel(x, y)` / `canvas::set_pixel(x, y, on)` (surcharges `point`) : adressage de pseudo-pixels Braille 2×4 par cellule, coordonnées dans `[0, width*2) × [0, height*4)`, retour `rem::code::Oob` hors bornes ; l'activation d'un pixel convertit la cellule en cellule Braille en préservant couleurs/styles, avec mapping Unicode `{0,1,2,6}` / `{3,4,5,7}`.
+- `playground` : squelette d'exécutable de tests/démo (`playground/CMakeLists.txt`, `main.cxx`, `playground.cxx`, `playground.h`), option CMake `LIBTUI_BUILD_PLAYGROUND` (activée par défaut) ; retourne actuellement `rem::NotImplemented`.
+
+### Modifié
+- `canvas` : `at()` remplacé par `to()` retournant `std::pair<rem::code, tcell::iterator>` ; `allocate()` renommé `init()` (`std::ranges::fill`) ; contrôles de bornes et codes retour corrigés dans `line()`, `painter::clear()`, `painter::to()` et `canvas::to()` ; les appels de la démo passent par un helper `put_cell()`.
+- `colors_db` : thème `C64`, fond des états `Focused`/`Disabled`/`Selected`/`Pressed`/`Released`/`ToggledOn`/`ToggledOff`/`Active`/`Inactive`/`Opened` passé de `White` à `DarkSeaGreen`.
+- `README.md` : mise à jour en anglais de l'état du projet et de l'architecture (application, canvas Braille, playground, exemple `application`, feuille de route).
+- Démo `examples/demo.cxx` : migration vers `canvas::to()` ; elle reste un aperçu figé de la fondation.
+
+### Corrigé
+- `application` : instanciation correcte des membres dépendants (`event_queue`, `event_loop`, `input_thread`, `renderer`, `desktop`), codes de sortie et arrêt propre du ticker/input/console.
+- `modules/libsl/CMakeLists.txt` : retrait d'une entrée accidentelle des fichiers `application.*` dans la cible `sl` (ils appartiennent uniquement à la cible `tui`).
+
 ## [Non publié] — 2026-12-29
 
 ### Ajouté

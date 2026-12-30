@@ -26,20 +26,36 @@ void append_cursor(std::string& out, int x, int y) {
 }
 
 /// Encodes rows [y0, y1] of @p area into ANSI with absolute cursor positioning.
+// Dernier rempart contre les rects mal formés : intersection effective avec
+// les bornes de la frame (et non simple clamp des extrémités, qui rendrait
+// quand même la dernière ligne pour une zone entièrement hors cadre).
+bool clip_row_span(const canvas& frame, const rect& area, int y0, int y1,
+                   int& x0, int& x1, int& first_y, int& last_y) {
+    if (frame.width <= 0 || frame.height <= 0 || frame.buffer.empty()) {
+        return false;
+    }
+    x0 = std::max(area.a.x, 0);
+    x1 = std::min(area.b.x, frame.width - 1);
+    first_y = std::max({y0, area.a.y, 0});
+    last_y = std::min({y1, area.b.y, frame.height - 1});
+    return x0 <= x1 && first_y <= last_y;
+}
+
 void encode_rows(const canvas& frame, const rect& area, int y0, int y1, std::string& out) {
-    const int x0 = area.a.x;
-    const int x1 = area.b.x;
-    const int first_y = std::max(y0, area.a.y);
-    const int last_y = std::min(y1, area.b.y);
+    int x0 = 0, x1 = -1, first_y = 0, last_y = -1;
+    if (!clip_row_span(frame, area, y0, y1, x0, x1, first_y, last_y)) {
+        return;
+    }
 
     for (int y = first_y; y <= last_y; ++y) {
         append_cursor(out, x0, y);
         bool have_color = false;
         color::pair current{};
         int terminal_x = x0;
+        const auto row_base = static_cast<std::size_t>(y) * static_cast<std::size_t>(frame.width);
 
         for (int x = x0; x <= x1; ++x) {
-            const tcell& cell = frame.buffer[static_cast<std::size_t>(y) * frame.width + x];
+            const tcell& cell = frame.buffer[row_base + static_cast<std::size_t>(x)];
             if (cell.is_skip()) {
                 continue;
             }
@@ -67,7 +83,7 @@ void encode_rows(const canvas& frame, const rect& area, int y0, int y1, std::str
 
             int advance = 1;
             if (x + 1 < frame.width) {
-                const tcell& next = frame.buffer[static_cast<std::size_t>(y) * frame.width + x + 1];
+                const tcell& next = frame.buffer[row_base + static_cast<std::size_t>(x + 1)];
                 if (next.is_skip()) {
                     advance = 2;
                 }
@@ -200,8 +216,18 @@ rem::code renderer::render_dirty(canvas& frame, bool consume) {
 }
 
 rem::code renderer::render_sequential(const canvas& frame, std::span<const rect> areas) {
+    if (frame.width <= 0 || frame.height <= 0) {
+        return rem::code::Empty;
+    }
+    const rect bounds{0, 0, frame.width, frame.height};
     std::string out{};
-    for (const auto& area : areas) {
+    for (const auto& raw : areas) {
+        // Garde-fou : même si un appelant direct passe un rect mal formé,
+        // seules les cellules dans les bornes sont encodées/réservées.
+        const rect area = raw & bounds;
+        if (!area) {
+            continue;
+        }
         out.reserve(out.size()
             + static_cast<std::size_t>(area.width) * static_cast<std::size_t>(area.height) * 4
             + static_cast<std::size_t>(area.height) * 32);
@@ -211,16 +237,34 @@ rem::code renderer::render_sequential(const canvas& frame, std::span<const rect>
 }
 
 rem::code renderer::render_parallel(const canvas& frame, std::span<const rect> areas) {
+    if (frame.width <= 0 || frame.height <= 0) {
+        return rem::code::Empty;
+    }
+    const rect bounds{0, 0, frame.width, frame.height};
+
+    // Clipper toutes les zones avant de calculer le découpage en tuiles :
+    // un rect sale hors cadre ou mal formé ne doit ni fausser le nombre de
+    // lignes, ni produire de tuiles avec des bornes invalides.
+    std::vector<rect> clipped{};
+    clipped.reserve(areas.size());
     std::size_t total_rows = 0;
-    for (const auto& area : areas) {
+    for (const auto& raw : areas) {
+        rect area = raw & bounds;
+        if (!area) {
+            continue;
+        }
         total_rows += static_cast<std::size_t>(area.height);
+        clipped.push_back(area);
+    }
+    if (clipped.empty()) {
+        return rem::code::Empty;
     }
 
     const std::size_t target_tiles = std::max<std::size_t>(1, m_pool.workers() * 4);
     const int rows_per_tile = static_cast<int>(std::max<std::size_t>(1, total_rows / target_tiles));
 
     std::vector<tile> tiles{};
-    for (const auto& area : areas) {
+    for (const auto& area : clipped) {
         int y = area.a.y;
         while (y <= area.b.y) {
             const int y1 = std::min(area.b.y, y + rows_per_tile - 1);

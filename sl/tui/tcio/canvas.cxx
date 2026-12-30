@@ -28,33 +28,56 @@ canvas::canvas(point _dimensions, color::pair _colors): width(_dimensions.x), he
     std::fill(buffer.begin(), buffer.end(), tcell{' '} << colors);
 }
 
+namespace {
+
+// Rendu ANSI d'une plage inclusive [x0, x1] de la ligne y. Accès indexés et
+// bornés : aucun itérateur n'est incrémenté au-delà de la ligne (l'ancien code
+// déréférençait i->is_skip() sur le premier élément de la ligne suivante, voire
+// sur buffer.end() pour la dernière ligne). Les cellules Skip (fantômes de
+// glyphes larges) ne produisent aucun glyphe.
+std::string render_line_range(const canvas& cv, int y, int x0, int x1) {
+    std::string out;
+    if (cv.width <= 0 || cv.height <= 0 || y < 0 || y >= cv.height
+        || x0 < 0 || x1 < x0 || x1 >= cv.width) {
+        return out;
+    }
+
+    const auto row = static_cast<std::size_t>(y) * static_cast<std::size_t>(cv.width);
+    color::pair current = cv.buffer[row + static_cast<std::size_t>(x0)].colors();
+    out += color::ansi::pair(current);
+
+    for (int x = x0; x <= x1; ++x) {
+        const tcell& cell = cv.buffer[row + static_cast<std::size_t>(x)];
+        if (cell.is_skip()) {
+            continue;
+        }
+        const color::pair cell_colors = cell.colors();
+        if (cell_colors != current) {
+            if (current.Fg != cell_colors.Fg) {
+                out += color::ansi::fg(cell_colors.Fg);
+            }
+            if (current.Bg != cell_colors.Bg) {
+                out += color::ansi::bg(cell_colors.Bg);
+            }
+            current = cell_colors;
+        }
+        out += *cell;
+    }
+    out += "\x1b[0m";
+    return out;
+}
+
+} // namespace
+
 std::string canvas::line(int _line) {
     if (_line < 0 || _line >= height) {
         log::error << rem::this_location() << " - line number " << color::HotPink4 << _line << color::R << " is out of range" << log::eol;
         return "";
     }
-
-    std::string s;
-    auto [c,i] = to({0,_line});
-    if (c != rem::Ready) return {};
-    auto current_colors = i->colors();
-    s += color::ansi::pair(current_colors);
-    for (int x = 0; x < width; ++x) {
-        auto cell_colors = i->colors();
-        if (cell_colors != current_colors) {
-            if (current_colors.Fg != cell_colors.Fg) {
-                s+= color::ansi::fg(cell_colors.Fg);
-            }
-            if (current_colors.Bg != cell_colors.Bg) {
-                s+= color::ansi::bg(cell_colors.Bg);
-            }
-            current_colors = cell_colors;
-        }
-        s += **i++;
-        if (i->is_skip()) { ++i; ++x; continue; }
+    if (width <= 0) {
+        return {};
     }
-    s += "\x1b[0m";
-    return s;
+    return render_line_range(*this, _line, 0, width - 1);
 }
 
 std::string canvas::line(int _line, int _start_offset, int _end_offset)  {
@@ -62,7 +85,9 @@ std::string canvas::line(int _line, int _start_offset, int _end_offset)  {
         log::error << rem::this_location() << " - line number " << color::HotPink4 << _line << color::R << " is out of range" << log::eol;
         return "";
     }
-
+    if (width <= 0) {
+        return {};
+    }
     if (_start_offset < 0 || _start_offset >= width) {
         log::error << rem::this_location() << " - start offset " << color::HotPink4 << _start_offset << color::R << " is out of range" << log::eol;
         return "";
@@ -75,31 +100,7 @@ std::string canvas::line(int _line, int _start_offset, int _end_offset)  {
         log::error << rem::this_location() << " - start offset " << color::HotPink4 << _start_offset << color::R << " is greater than end offset " << color::HotPink4 << _end_offset << color::R << log::eol;
         return "";
     }
-    if (_end_offset > width) {
-        log::error << rem::this_location() << " - end offset " << color::HotPink4 << _end_offset << color::R << " is greater than width " << color::HotPink4 << width << color::R << log::eol;
-        return "";
-    }
-    auto [c,p] = to({_start_offset,_line});
-    if (c != rem::Ready) return {};
-    auto current_colors = p->colors();
-    std::string s;
-    s += color::ansi::pair(current_colors);
-    for (int x = _start_offset; x <= _end_offset; ++x) {
-        auto cell_colors = p->colors();
-        if (cell_colors != current_colors) {
-            if (current_colors.Fg != cell_colors.Fg) {
-                s+= color::ansi::fg(cell_colors.Fg);
-            }
-            if (current_colors.Bg != cell_colors.Bg) {
-                s+= color::ansi::bg(cell_colors.Bg);
-            }
-            current_colors = cell_colors;
-        }
-        s += **p++;
-        if (p->is_skip()) { ++p; ++x; continue; }
-    }
-    s += "\x1b[0m";
-    return s;
+    return render_line_range(*this, _line, _start_offset, _end_offset);
 }
 
 

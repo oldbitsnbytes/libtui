@@ -85,6 +85,22 @@ public:
     rem::code raise_window(window* win);
     /// Sends a direct child window to the back of the z-order.
     rem::code lower_window(window* win);
+    /// Politique de bornage interactive des fenêtres : au moins ce nombre de
+    /// colonnes de la fenêtre restent visibles sur le bureau lors d'un déplacement.
+    static constexpr int kClampMinVisibleColumns = 8;
+    /// Dimensions minimales autorisées pour une fenêtre redimensionnée.
+    static constexpr int kClampMinWindowWidth = 1;
+    static constexpr int kClampMinWindowHeight = 1;
+
+    /// Clampe la position du coin haut-gauche d'une fenêtre de @p size.
+    /// Quand la fenêtre tient dans le bureau, elle est entièrement contenue.
+    /// Si elle est surdimensionnée (ou le bureau rétréci), le clamp garantit
+    /// que sa première ligne (barre de titre future) et au moins
+    /// kClampMinVisibleColumns colonnes restent accessibles. Méthode pure.
+    [[nodiscard]] point clamp_window_position(const point& position, const dim& size) const;
+    /// Clampe une taille de fenêtre dans [minimum, dimensions du bureau].
+    [[nodiscard]] dim   clamp_window_size(const dim& size) const;
+
     rem::code move_window(window* win, const point& position);
     rem::code resize_window(window* win, const dim& size);
 
@@ -147,6 +163,9 @@ private:
     void clear_surface();
     void composite_children();
     void compute_dirty();
+    /// Re-clampe la position de toutes les fenêtres directes après un changement
+    /// de dimensions du bureau (un terminal rétréci peut les rendre inaccessibles).
+    void clamp_windows_to_bounds();
     void forget_widget_refs(const widget* subtree_root);
     void collect_focusable(widget* w, std::vector<widget*>& out) const;
     [[nodiscard]] bool is_descendant(const widget* w) const;

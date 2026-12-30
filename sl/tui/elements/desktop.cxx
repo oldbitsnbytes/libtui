@@ -68,6 +68,9 @@ rem::code desktop::set_geometry(const rect& r) {
     }
 
     const auto surface_rc = ensure_surface();
+    // Le bureau peut avoir rétréci (resize terminal) : garder les fenêtres
+    // accessibles (barre de titre + quelques colonnes) plutôt que perdues.
+    clamp_windows_to_bounds();
     m_needs_compose = true;
     if (surface_rc == rem::code::Accepted) {
         return rem::code::Accepted;
@@ -253,18 +256,93 @@ rem::code desktop::lower_window(window* win) {
     return rem::code::Accepted;
 }
 
+point desktop::clamp_window_position(const point& position, const dim& size) const {
+    if (!m_geometry || size.width <= 0 || size.height <= 0) {
+        return position;
+    }
+    const int bx = m_geometry.a.x;
+    const int by = m_geometry.a.y;
+    const int W = m_geometry.width;
+    const int H = m_geometry.height;
+
+    int x = position.x;
+    int y = position.y;
+
+    if (size.width <= W) {
+        // La fenêtre tient en largeur : la garder entièrement visible.
+        x = std::clamp(x, bx, bx + W - size.width);
+    } else {
+        // Plus large que le bureau : garantir quelques colonnes accessibles.
+        //   lo : le bord droit atteint bx + min_cols - 1
+        //   hi : le bord gauche laisse min_cols colonnes à droite
+        const int min_cols = std::min(kClampMinVisibleColumns, W);
+        const int lo_x = bx + min_cols - size.width;
+        const int hi_x = bx + W - min_cols;
+        x = std::clamp(x, lo_x, hi_x);
+    }
+
+    if (size.height <= H) {
+        // La fenêtre tient en hauteur : confinement complet.
+        y = std::clamp(y, by, by + H - size.height);
+    } else {
+        // Plus haute que le bureau : garder au moins la barre de titre (1re ligne).
+        y = std::clamp(y, by, by + H - 1);
+    }
+
+    return point{x, y};
+}
+
+dim desktop::clamp_window_size(const dim& size) const {
+    if (!m_geometry) {
+        return size;
+    }
+    const int max_w = std::max(kClampMinWindowWidth, m_geometry.width);
+    const int max_h = std::max(kClampMinWindowHeight, m_geometry.height);
+    return dim{
+        std::clamp(size.width, kClampMinWindowWidth, max_w),
+        std::clamp(size.height, kClampMinWindowHeight, max_h)
+    };
+}
+
+void desktop::clamp_windows_to_bounds() {
+    if (!m_geometry) {
+        return;
+    }
+    for (object* obj : children()) {
+        auto* win = dynamic_cast<window*>(obj);
+        if (!win) {
+            continue;
+        }
+        const rect& g = win->geometry();
+        if (!g) {
+            continue;
+        }
+        const point wanted = clamp_window_position(g.a, dim{g.width, g.height});
+        if (!(wanted == g.a)) {
+            (void)win->set_position(wanted);
+        }
+    }
+}
+
 rem::code desktop::move_window(window* win, const point& position) {
     if (!win || win->parent_object() != this) {
         return rem::code::Rejected;
     }
-    return win->set_position(position);
+    const rect& g = win->geometry();
+    const point clamped = clamp_window_position(position, dim{g.width, g.height});
+    return win->set_position(clamped);
 }
 
 rem::code desktop::resize_window(window* win, const dim& size) {
     if (!win || win->parent_object() != this) {
         return rem::code::Rejected;
     }
-    return win->set_size(size);
+    const dim clamped_size = clamp_window_size(size);
+    // Conserver le coin haut-gauche courant, puis re-clamper la position pour
+    // la nouvelle taille : une fenêtre agrandie près d'un bord reste accessible.
+    const point origin = clamp_window_position(win->geometry().a, clamped_size);
+    return win->set_geometry(
+        rect{origin.x, origin.y, clamped_size.width, clamped_size.height});
 }
 
 std::vector<window*> desktop::windows() const {

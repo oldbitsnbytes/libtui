@@ -171,6 +171,18 @@ private:
     [[nodiscard]] bool is_descendant(const widget* w) const;
     [[nodiscard]] bool is_effectively_visible_enabled(const widget* w) const;
 
+    // ----- déplacement interactif des fenêtres (souris) --------------------
+    /// Démarre un drag de @p win avec le décalage curseur/origine courante.
+    void begin_window_drag(window* win, const point& absolute);
+    /// Déplace la fenêtre draguée jusqu'à @p absolute (position clampée).
+    void update_window_drag(const point& absolute);
+    /// Termine le drag en cours (la position reste celle du dernier update).
+    void end_window_drag();
+    /// Vrai si un widget focusable (contrôle interactif) se trouve entre la
+    /// cible @p target et sa fenêtre @p win (ex. boutons de barre de titre) :
+    /// dans ce cas le clic ne doit pas démarrer un déplacement de fenêtre.
+    [[nodiscard]] bool is_interactive_caption_press(widget* target, const window* win) const;
+
     std::unique_ptr<canvas> m_surface{};
     /// Snapshot of the last presented cell bits (tcell::d), used to compute
     /// minimal dirty rectangles without copying tcell objects (their copy
@@ -181,6 +193,13 @@ private:
     bool m_needs_compose{true};
     window* m_active{nullptr};
     widget* m_focused{nullptr};
+
+    /// État du déplacement souris d'une fenêtre (presse barre de titre).
+    struct window_drag_state {
+        window* win{nullptr};
+        point grab_offset{0, 0};
+        bool active{false};
+    } m_drag{};
 };
 
 } // namespace sl::tui

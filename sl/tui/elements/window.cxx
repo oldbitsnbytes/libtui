@@ -151,4 +151,13 @@ rem::code window::composite(canvas& target) {
     return composite(target, absolute_origin());
 }
 
+bool window::caption_hit(const point& absolute) const {
+    if (!is_visible()) {
+        return false;
+    }
+    const rect r = absolute_rect();
+    // La barre de titre / zone de déplacement par défaut est la première ligne.
+    return r.Contains(absolute) && absolute.y == r.a.y;
+}
+
 } // namespace sl::tui

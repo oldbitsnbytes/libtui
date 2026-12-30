@@ -569,10 +569,70 @@ bool desktop::handle_resize(event& ev) {
     return true;
 }
 
+void desktop::begin_window_drag(window* win, const point& absolute) {
+    if (!win) {
+        return;
+    }
+    m_drag.win = win;
+    m_drag.grab_offset = absolute - win->absolute_origin();
+    m_drag.active = true;
+    (void)activate_window(win, true);
+}
+
+void desktop::update_window_drag(const point& absolute) {
+    if (!m_drag.active || !m_drag.win) {
+        return;
+    }
+    // move_window() applique le clamp du bureau ; le décalage de saisie reste
+    // constant, la fenêtre suit donc la souris 1:1 jusqu'aux bords.
+    (void)move_window(m_drag.win, absolute - m_drag.grab_offset);
+}
+
+void desktop::end_window_drag() {
+    m_drag.active = false;
+    m_drag.win = nullptr;
+    m_drag.grab_offset = point{0, 0};
+}
+
+bool desktop::is_interactive_caption_press(widget* target, const window* win) const {
+    if (!target || !win) {
+        return false;
+    }
+    const auto* win_widget = static_cast<const widget*>(win);
+    for (widget* w = target; w != nullptr;
+         w = dynamic_cast<widget*>(w->parent_object())) {
+        if (static_cast<const widget*>(w) == win_widget) {
+            return false; // atteint la fenêtre : aucun contrôle enfant
+        }
+        if (w->is_focusable() && is_effectively_visible_enabled(w)) {
+            return true;
+        }
+    }
+    return false;
+}
+
 bool desktop::handle_mouse(event& ev) {
     auto [code, mev] = ev.get_mouse_data();
     if (code != rem::code::Ready) {
         return false;
+    }
+
+    // Le parseur souris distingue presse/motion (Pressed == true, trame 'M')
+    // et relâchement (Pressed == false, trame 'm') ; les bits Button restent
+    // positionnés dans les deux cas, donc Pressed est le discriminant.
+    const bool left_down = mev.Pressed && mev.Button.Left == 1;
+    const bool any_button_down = mev.Pressed
+        && (mev.Button.Left == 1 || mev.Button.Mid == 1 || mev.Button.Right == 1);
+
+    // Un déplacement en cours est prioritaire : la souris peut sortir des
+    // limites de la fenêtre pendant le drag.
+    if (m_drag.active) {
+        if (left_down) {
+            update_window_drag(mev.Pos);
+            return true;
+        }
+        end_window_drag();
+        return true;
     }
 
     widget* target = hit_test(mev.Pos);
@@ -580,12 +640,7 @@ bool desktop::handle_mouse(event& ev) {
         return false;
     }
 
-    const bool pressed = mev.Pressed
-        || mev.Button.Left == 1
-        || mev.Button.Mid == 1
-        || mev.Button.Right == 1;
-
-    if (pressed) {
+    if (any_button_down) {
         if (auto* win = window_of(target)) {
             (void)activate_window(win, true);
         }
@@ -607,15 +662,31 @@ bool desktop::handle_mouse(event& ev) {
         }
     }
 
+    bool consumed = false;
     for (widget* w = target; w; w = dynamic_cast<widget*>(w->parent_object())) {
         if (w->on_event(ev)) {
-            return true;
+            consumed = true;
+            break;
         }
         if (w == this) {
             break;
         }
     }
-    return false;
+
+    // Démarrage du drag de fenêtre : presse gauche non consommé par un widget,
+    // situé sur la zone de titre de la fenêtre, sans contrôle interactif enfant
+    // (boutons de barre de titre) sous le curseur.
+    if (!consumed && left_down) {
+        if (window* win = window_of(target)) {
+            if (win->caption_hit(mev.Pos)
+                && !is_interactive_caption_press(target, win)) {
+                begin_window_drag(win, mev.Pos);
+                return true;
+            }
+        }
+    }
+
+    return consumed;
 }
 
 bool desktop::handle_key(event& ev) {
@@ -630,6 +701,19 @@ bool desktop::handle_key(event& ev) {
         }
         if (w == this) {
             break;
+        }
+    }
+
+    // Traversal focus par défaut si aucun widget n'a consommé la touche.
+    // (La démo fournit déjà son propre Tab dans on_event, qui consomme avant
+    // d'atteindre ce repli ; ce comportement sert aux applications par défaut.)
+    auto [key_code, key] = ev.get_key_data();
+    if (key_code == rem::code::Ready) {
+        if (key.mnemonic == input::keymap::TAB) {
+            return focus_next();
+        }
+        if (key.mnemonic == input::keymap::SHIFT_TAB) {
+            return focus_previous();
         }
     }
     return false;

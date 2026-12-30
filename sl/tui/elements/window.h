@@ -54,6 +54,12 @@ public:
     /// Composites the backbuffer at the window's absolute origin.
     rem::code composite(canvas& target);
 
+    /// True if @p absolute (screen/root coordinates) lies on the window's
+    /// caption/title area used as the interactive move handle. The base
+    /// window treats its top row as the caption; a future framed window can
+    /// override this to extend the bar or exclude caption buttons.
+    [[nodiscard]] virtual bool caption_hit(const point& absolute) const;
+
 private:
     void apply_window_flags();
     void allocate_backbuffer();

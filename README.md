@@ -84,9 +84,9 @@ cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug
 cmake --build build -j
 ```
 
-The repository produces the shared library `libtui` (CMake target `tui`) and `libsl` from `modules/libsl`. It also builds the interactive demo `libtui-demo` (target `libtui_demo`, disable with `-DLIBTUI_BUILD_DEMO=OFF`) and the `playground` test scaffold (target `playground`, disable with `-DLIBTUI_BUILD_PLAYGROUND=OFF`; currently an empty `rem::NotImplemented` harness).
+The repository produces the shared library `libtui` (CMake target `tui`) and `libsl` from `modules/libsl`. It also builds the interactive demo `libtui-demo` (target `libtui_demo`, disable with `-DLIBTUI_BUILD_DEMO=OFF`) and the `playground` test scaffold (target `playground`, disable with `-DLIBTUI_BUILD_PLAYGROUND=OFF`; currently a minimal logger start/stop test via the global class `playground`).
 
-> `libsl` requires a `log logger(...)` instance to exist before any `log::*` use (otherwise undefined behavior/crash in the logger).
+> `libsl` requires a `log` instance to exist before any `log::*` use, and its file must be opened explicitly (`open(...)`); `playground` starts and stops it as a minimal test.
 
 ## Interactive demo
 
@@ -189,7 +189,7 @@ sl/tui/tcio/            terminal, canvas, tcell, console, keymap, mouse
 sl/tui/elements/        widget, window, desktop, bitflags
 modules/libsl/          libsl submodule (sl::object, log, colors, glyphs, rem...)
 examples/demo.cxx       interactive demo and snapshot mode (`libtui-demo`)
-playground/             test/demo scaffold (`playground`, empty of tests for now)
+playground/             test/demo scaffold (`playground`, minimal logger test for now)
 CHANGELOG.md            history of notable changes
 CMakeLists.txt          tui target, demo/playground options, and installation
 ```

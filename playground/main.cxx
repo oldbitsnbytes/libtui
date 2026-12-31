@@ -4,7 +4,13 @@
 
 int main()
 {
-    auto r = playground::run();
-    std::cout << r << std::endl;
-    return r == rem::code::Ok ? 0 : 1;
+    playground pg;
+
+    auto started = pg.start_log_thread();
+    std::cout << started << std::endl;
+
+    auto stopped = pg.end_log_thread();
+    std::cout << stopped << std::endl;
+
+    return (started == rem::Ready && stopped == rem::Done) ? 0 : 1;
 }

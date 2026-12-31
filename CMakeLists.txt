@@ -107,14 +107,7 @@ ENDIF ()
 
 target_link_libraries(${PROJECT_NAME} PUBLIC sl Threads::Threads ${CMAKE_DL_LIBS})
 
-option(LIBTUI_BUILD_DEMO "Build the libtui interactive demo" ON)
 option(LIBTUI_BUILD_PLAYGROUND "Build the libtui playground tests" ON)
-
-if(LIBTUI_BUILD_DEMO)
-    add_executable(libtui_demo examples/demo.cxx)
-    set_target_properties(libtui_demo PROPERTIES OUTPUT_NAME libtui-demo)
-    target_link_libraries(libtui_demo PRIVATE ${PROJECT_NAME})
-endif()
 
 if(LIBTUI_BUILD_PLAYGROUND)
     add_subdirectory (playground)

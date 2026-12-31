@@ -5,9 +5,9 @@
 
 /// Bac à sable de développement libtui.
 ///
-/// La démo `examples/demo.cxx` reste un aperçu figé de la fondation ; le
-/// playground est le lieu de la réécriture progressive, en commençant par le
-/// démarrage et l'arrêt du logger.
+/// Seul exécutable du projet : les fonctionnalités y sont ajoutées palier par
+/// palier, un nouveau palier n'étant ajouté qu'après correction des bugs du
+/// précédent.
 class playground {
 public:
     rem::code start_log_thread();

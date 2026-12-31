@@ -84,20 +84,11 @@ cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug
 cmake --build build -j
 ```
 
-The repository produces the shared library `libtui` (CMake target `tui`) and `libsl` from `modules/libsl`. It also builds the interactive demo `libtui-demo` (target `libtui_demo`, disable with `-DLIBTUI_BUILD_DEMO=OFF`) and the `playground` test scaffold (target `playground`, disable with `-DLIBTUI_BUILD_PLAYGROUND=OFF`; currently a minimal logger start/stop test via the global class `playground`).
+The repository produces the shared library `libtui` (CMake target `tui`) and `libsl` from `modules/libsl`. It also builds the `playground` development/test executable (target `playground`, disable with `-DLIBTUI_BUILD_PLAYGROUND=OFF`; currently a minimal logger start/stop test via the global class `playground`).
 
 > `libsl` requires a `log` instance to exist before any `log::*` use, and its file must be opened explicitly (`open(...)`); `playground` starts and stops it as a minimal test.
 
-## Interactive demo
-
-```bash
-./build/libtui-demo                 # interactive TUI application
-./build/libtui-demo --snapshot 100 30   # single text render, no terminal
-```
-
-The `examples/demo.cxx` demo exercises the current foundation: `desktop`/`window`/`widget`, overlapping windows and z-order, keyboard focus (`Tab`), moving the active window (`arrow keys`), activation via mouse click, toggleable buttons, animated braille curves (`tcell::Braille`), libsl glyphs (`gear`, `open_folder`, `folder`…), progress bars, dirty-rect composition, and `renderer` with a worker pool. `q` (or `Ctrl+Q`/`Esc`) quits and restores the terminal.
-
-This demo is a **frozen preview of the foundation**: it is not intended to be extended as-is and serves as a visual reference. Known bugs random crashes at geometry boundaries (out-of-bounds) are left aside at this stage.
+Development proceeds in milestones in `playground`: a new milestone is added only after the bugs of the previous milestone are fixed.
 
 ## Minimal example
 
@@ -112,7 +103,7 @@ using namespace sl;
 using namespace sl::tui;
 
 int main() {
-    log logger("/tmp/libtui-demo");       // required before any libsl log::*
+    log logger("/tmp/libtui");            // required before any libsl log::*
 
     console con;
     con.begin();
@@ -190,8 +181,7 @@ sl/tui/                 TUI core (events, rendering, geometry, themes, commands,
 sl/tui/tcio/            terminal, canvas, tcell, console, keymap, mouse
 sl/tui/elements/        widget, window, desktop, bitflags
 modules/libsl/          libsl submodule (sl::object, log, colors, glyphs, rem...)
-examples/demo.cxx       interactive demo and snapshot mode (`libtui-demo`)
-playground/             test/demo scaffold (`playground`, minimal logger test for now)
+playground/             development/test playground (`playground`, milestone-based tests)
 CHANGELOG.md            history of notable changes
-CMakeLists.txt          tui target, demo/playground options, and installation
+CMakeLists.txt          tui target, playground option, and installation
 ```

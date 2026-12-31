@@ -23,6 +23,10 @@ Toutes les évolutions notables de `libtui` sont consignées ici.
 - `README.md` : mise à jour en anglais de l'état du projet et de l'architecture (application, canvas Braille, playground, exemple `application`, feuille de route).
 - Démo `examples/demo.cxx` : migration vers `canvas::to()` ; elle reste un aperçu figé de la fondation.
 
+### Supprimé
+- Dossier `examples/` (`examples/demo.cxx`) supprimé, ainsi que la cible `libtui_demo`, l'exécutable `libtui-demo` et l'option CMake `LIBTUI_BUILD_DEMO`. `playground` devient le seul exécutable du projet.
+- `README.md` : section de démonstration retirée et documentation recentrée sur `playground` et le développement par paliers.
+
 ### Corrigé
 - `application` : instanciation correcte des membres dépendants (`event_queue`, `event_loop`, `input_thread`, `renderer`, `desktop`), codes de sortie et arrêt propre du ticker/input/console.
 - `modules/libsl/CMakeLists.txt` : retrait d'une entrée accidentelle des fichiers `application.*` dans la cible `sl` (ils appartiennent uniquement à la cible `tui`).

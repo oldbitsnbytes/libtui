@@ -84,7 +84,7 @@ cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug
 cmake --build build -j
 ```
 
-The repository produces the shared library `libtui` (CMake target `tui`) and `libsl` from `modules/libsl`. It also builds the `playground` development/test executable (target `playground`, disable with `-DLIBTUI_BUILD_PLAYGROUND=OFF`; currently a minimal logger start/stop test via the global class `playground`).
+The repository produces the shared library `libtui` (CMake target `tui`) and `libsl` from `modules/libsl`. It also builds the `playground` development/test executable (target `playground`, disable with `-DLIBTUI_BUILD_PLAYGROUND=OFF`; `playground` derives from `sl::tui::application` and currently runs a minimal logger start/stop test).
 
 > `libsl` requires a `log` instance to exist before any `log::*` use, and its file must be opened explicitly (`open(...)`); `playground` starts and stops it as a minimal test.
 

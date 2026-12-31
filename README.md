@@ -13,7 +13,7 @@ The TUI foundation is operational and covers:
 - **Canvas / painter**: 2D buffer of `tcell`, painting via `painter` (`<<` strings, colors, glyphs, frames), dirty areas (`dirty_areas`), and Braille pseudo-pixel addressing (`get_pixel()` / `set_pixel()`, 2×4 dots per cell).
 - **Widget hierarchy**: `widget` (base of all elements), `window` (top-level/floating with private backbuffer), `desktop` (standalone root compositor).
 - **`desktop` compositor**: window z-order management, keyboard focus, activation, mouse hit-testing, event propagation, composition, and minimal dirty rect computation by comparing `tcell::d`.
-- **`application` lifecycle**: orchestrates `console`, `event_queue`, `input_thread`, `event_loop`, `renderer`/worker pool, `desktop`, and an optional message ticker, with `setup()` / `on_event()` / `on_tick()` / `teardown()` hooks and clean `run()` / `stop()` / `request_quit()` handling.
+- **`application` lifecycle**: orchestrates `console`, `event_queue`, `input_thread`, `event_loop`, `renderer`/worker pool, `desktop`, and an optional message ticker, with `setup()` / `on_event()` / `on_tick()` / `teardown()` hooks and clean `run()` / `stop()` / `request_quit()` handling; `start_log_thread()` / `end_log_thread()` open and cleanly stop the application's own `application.log` logger.
 - **Input pipeline**: `console::cin` (dedicated input thread), `keymap`/`mouse` (keyboard/mouse decoding), `event`, `event_queue`, `input_thread`, `event_loop`.
 - **Rendering**: sequential `renderer` or configurable worker pool, parallel tile/line encoding, single terminal write on the output fd.
 - **Themes**: `colors_db` (`themes → elements → states`) with a simplified API (`find`, `color`, `set_color`, `has_theme`, `has_element`) and auto-initialization.
@@ -159,9 +159,11 @@ public:
 };
 
 int main() {
-    class log logger("/tmp/my-app.log"); // required before any libsl log::*
     my_app app;
-    return app.run() == rem::code::Ok ? 0 : 1;
+    app.start_log_thread(); // opens application.log and starts the log worker
+    const auto rc = app.run();
+    app.end_log_thread();   // flushes/stops the log worker
+    return rc == rem::code::Ok ? 0 : 1;
 }
 ```
 

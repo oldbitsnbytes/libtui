@@ -108,7 +108,8 @@ public:
     /// Renders the desktop dirty areas / full surface through the owned renderer.
     rem::code render();
     rem::code render_full();
-
+    rem::code start_log_thread();
+    rem::code end_log_thread();
 protected:
     /// Called once after terminal/desktop initialization, before the loop starts.
     /// Build the windows/widgets here (desktop() is already sized).
@@ -145,6 +146,7 @@ private:
     bool m_setup_done{false};
 
     static application* _app;
+    class log m_log{"application"};
 };
 
 } // namespace sl::tui

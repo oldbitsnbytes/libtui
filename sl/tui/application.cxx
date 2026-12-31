@@ -64,6 +64,23 @@ application::~application() {
     }
 }
 
+
+
+rem::code application::start_log_thread()
+{
+    m_log.open(std::ios_base::out|std::ios_base::trunc);
+    log::info << rem::this_location() << log::eol;
+    log::write << "Started logbook thread." << log::eol;
+    return rem::Ready;
+}
+
+rem::code application::end_log_thread()
+{
+    log::info << rem::this_location() << log::eol;
+    m_log.stop(); // waits for  the log::file::run to gracefully terminates.
+    return rem::Done;
+}
+
 rem::code application::begin() {
     if (m_started) {
         return rem::code::Blocked;

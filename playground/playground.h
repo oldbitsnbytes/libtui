@@ -2,6 +2,7 @@
 
 #include <sl/log.h>
 #include <sl/rem.h>
+#include <sl/tui/application.h>
 
 /// Bac à sable de développement libtui.
 ///
@@ -15,4 +16,5 @@ public:
 
 private:
     class log m_log{"playground"};
+    sl::tui::application m_application{"playground", {}, {}};
 };

@@ -2,6 +2,8 @@
 
 #include <sl/tui/application.h>
 
+class playground_widget;
+
 /// Bac à sable de développement libtui.
 ///
 /// Seul exécutable du projet : playground est l'application elle-même et son
@@ -12,5 +14,9 @@ public:
     playground();
 
 protected:
+    rem::code setup() override;
     bool on_event(sl::tui::event& ev) override;
+
+private:
+    playground_widget* m_widget{nullptr};
 };

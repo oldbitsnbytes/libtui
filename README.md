@@ -84,7 +84,7 @@ cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug
 cmake --build build -j
 ```
 
-The repository produces the shared library `libtui` (CMake target `tui`) and `libsl` from `modules/libsl`. It also builds the `playground` development/test executable (target `playground`, disable with `-DLIBTUI_BUILD_PLAYGROUND=OFF`; `playground` derives from `sl::tui::application`, creates and draws a custom `widget` through `canvas::painter`, invalidates/redraws it on key presses via the desktop/renderer chain, and exits cleanly on `q`).
+The repository produces the shared library `libtui` (CMake target `tui`) and `libsl` from `modules/libsl`. It also builds the `playground` development/test executable (target `playground`, disable with `-DLIBTUI_BUILD_PLAYGROUND=OFF`; `playground` derives from `sl::tui::application`, creates and draws a custom `widget` through `canvas::painter`, invalidates/redraws it on key presses via the desktop/renderer chain, logs keyboard and mouse events, and exits cleanly on `q`).
 
 > `libsl` requires a `log` instance to exist before any `log::*` use, and its file must be opened explicitly (`open(...)`); `playground` starts and stops it as a minimal test.
 
@@ -164,7 +164,7 @@ The lower-level pieces remain available (`event_queue`, `input_thread`, `event_l
 
 Development is now driven by `playground`, the repository's only executable: features are added milestone by milestone, and a new milestone is started only after the bugs of the previous one are fixed.
 
-- **Playground milestones**: the current milestone covers creating a custom widget, drawing it with `canvas::painter`, invalidating it on update and rendering it through the desktop/renderer chain (using `log::enter()` scopes so log indentation reflects the call stack). Next: fix `canvas::painter`, clipping and renderer bugs exposed by this chain, then extend to keyboard/mouse event reporting, resize handling, windows and interactive behaviors.
+- **Playground milestones**: the current milestone covers creating a custom widget, drawing it with `canvas::painter`, invalidating it on update, rendering it through the desktop/renderer chain, and logging keyboard and mouse events while forwarding mouse input to the desktop (using `log::enter()` scopes so log indentation reflects the call stack). Next: fix `canvas::painter`, clipping and renderer bugs exposed by this chain, then extend to resize handling, windows and interactive behaviors.
 - **Canvas**: deepen, refine and redesign.
 - **Widgets**: all widgets are roughly at the beginning; no definitive design yet.
 - **Glyph catalogs**:

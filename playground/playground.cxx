@@ -84,5 +84,21 @@ bool playground::on_event(sl::tui::event& ev) {
         }
     }
 
+    if (ev.is_mouse()) {
+        const auto [code, mev] = ev.get_mouse_data();
+        if (code == rem::code::Ready) {
+            log::info << "playground: mouse event: pos=" << mev.Pos.str()
+                      << " dxy=" << mev.DXY.str()
+                      << " buttons=L" << static_cast<int>(mev.Button.Left)
+                      << " M" << static_cast<int>(mev.Button.Mid)
+                      << " R" << static_cast<int>(mev.Button.Right)
+                      << " pressed=" << (mev.Pressed ? "true" : "false")
+                      << " state=S" << static_cast<int>(mev.State.Shift)
+                      << " A" << static_cast<int>(mev.State.Alt)
+                      << " W" << static_cast<int>(mev.State.Win)
+                      << log::eol;
+        }
+    }
+
     return sl::tui::application::on_event(ev);
 }

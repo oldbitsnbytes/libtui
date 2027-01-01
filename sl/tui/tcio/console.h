@@ -45,8 +45,11 @@ struct console {
         //...
     };
 
-    constexpr static auto MouseON       = "\x1B[?1001;1000;1002;1006h";
-    constexpr static auto MouseOFF      = "\x1B[?1000;1001;1002;1006l";
+    // 1002 = cell motion tracking (mouvement uniquement bouton appuyé),
+    // 1006 = SGR extended coordinates. 1001 (highlight tracking) est exclu :
+    // il fait envoyer le moindre survol et noie l'entrée (surtout en SSH).
+    constexpr static auto MouseON       = "\x1B[?1002;1006h";
+    constexpr static auto MouseOFF      = "\x1B[?1000;1001;1002;1003;1006l";
     constexpr static auto CaretON       = "\x1B[?25h";
     constexpr static auto CaretOFF      = "\x1B[?25l";
     constexpr static auto CursorXY      = "\x1b[{};{}H";

@@ -164,7 +164,7 @@ The lower-level pieces remain available (`event_queue`, `input_thread`, `event_l
 
 Development is now driven by `playground`, the repository's only executable: features are added milestone by milestone, and a new milestone is started only after the bugs of the previous one are fixed.
 
-- **Playground milestones**: the current milestone covers creating a custom widget, drawing it with `canvas::painter`, invalidating it on update, rendering it through the desktop/renderer chain, and logging keyboard and mouse events while forwarding mouse input to the desktop (using `log::enter()` scopes so log indentation reflects the call stack). Next: fix `canvas::painter`, clipping and renderer bugs exposed by this chain, then extend to resize handling, windows and interactive behaviors.
+- **Playground milestones**: the current milestone covers creating a custom widget, drawing it with `canvas::painter`, invalidating it on update, rendering it through the desktop/renderer chain, and logging keyboard and mouse events (press, drag and wheel; hover motion is ignored) while forwarding mouse input to the desktop (using `log::enter()` scopes so log indentation reflects the call stack). Next: fix `canvas::painter`, clipping and renderer bugs exposed by this chain, then extend to resize handling, windows and interactive behaviors.
 - **Canvas**: deepen, refine and redesign.
 - **Widgets**: all widgets are roughly at the beginning; no definitive design yet.
 - **Glyph catalogs**:

@@ -38,6 +38,15 @@ struct mouse {
     /// ex : button.left == BUTTON_RELEASE;
     static constexpr u8 BUTTON_RELEASE = 2;
 
+    enum class wheel : u8
+    {
+        none,
+        up,
+        down,
+        left,
+        right
+    };
+
     //mouse(){}
     //~mouse(){}
 
@@ -71,6 +80,8 @@ struct mouse {
     [[nodiscard]] bool Left   () const {return Button.Left;}
     [[nodiscard]] bool Middle () const {return Button.Mid;}
     [[nodiscard]] bool Right  () const {return Button.Right;}
+    [[nodiscard]] bool has_button() const { return Left() || Middle() || Right(); }
+    [[nodiscard]] bool is_wheel() const { return Wheel != wheel::none; }
 
     mouse& operator & (const mouse& mev);
     static std::pair<rem::code, mouse> parse(tui::console::cin& _bytes);
@@ -79,6 +90,8 @@ struct mouse {
     std::string operator()() const;
     static std::string DirectionArrow(point xy);
     bool Pressed = false;
+    bool Moved = false;
+    wheel Wheel{wheel::none};
 private:
     static std::pair<rem::code, mouse>  parse(bool arel, std::vector<int> args_);
 };

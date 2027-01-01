@@ -219,27 +219,46 @@ std::pair<rem::code, mouse> mouse::parse(bool bPressed, std::vector<int> Args)
 
     //////////////////////////////////////////////////////////////////////
     /// assign the current buttons state, adjust the button event by the previous mouse data
-    //l = log::status(); l << "button: " << (Args[0] & 3) << l;
-    mev.Button.Left   = (Args[0] & 3) == 0 ? 1 :0;
-    mev.Button.Mid    = (Args[0] & 3) == 1 ? 1 :0;
-    mev.Button.Right  = (Args[0] & 3) == 2 ? 1 :0;
-    if((Args[0] & 3)==3){
-        log::debug << "no button pressed" << log::eol;
+    // SGR mouse reporting encodes the event in the first argument:
+    ///  bits 0-1: button number (3 = no button)
+    ///  bit  2: shift, bit 3: meta/alt, bit 4: control (stored in State.Win)
+    ///  bit  5: motion
+    ///  bit  6: wheel (low bits: 0=up, 1=down, 2=left, 3=right)
+    const int code = Args[0];
+    const int button = code & 3;
+    const bool motion = (code & 32) != 0;
+    const bool wheel_event = (code & 0xC0) == 0x40;
 
-        mev.Button = {0};
+    mev.Moved = motion && !wheel_event;
+    mev.Button = {0};
+    if (wheel_event) {
+        switch (button) {
+            case 0: mev.Wheel = wheel::up;    break;
+            case 1: mev.Wheel = wheel::down;  break;
+            case 2: mev.Wheel = wheel::left;  break;
+            case 3: mev.Wheel = wheel::right; break;
+        }
+    } else if (button != 3) {
+        mev.Button.Left  = button == 0 ? 1 : 0;
+        mev.Button.Mid   = button == 1 ? 1 : 0;
+        mev.Button.Right = button == 2 ? 1 : 0;
     }
     ///@todo handle the other buttons...
     /// ...
 
-    mev.State.Shift     = (Args[0] & 4   ) != 0;
-    mev.State.Alt       = (Args[0] & 8   ) != 0;
-    mev.State.Win       = (Args[0] & 0x10) != 0;
-    mev.Pressed = bPressed;
+    mev.State.Shift     = (code & 4   ) != 0;
+    mev.State.Alt       = (code & 8   ) != 0;
+    mev.State.Win       = (code & 0x10) != 0;
+    mev.Pressed = bPressed && !wheel_event;
     // subtract 1 from the coords. because the terminal starts at 1,1 and our ui system starts 0,0
     mev.Pos.x = Args[1] - 1; //l << " x coord: " << color::yellow << mev.pos.x << color::r << "|" << args_[1] << l;
     mev.Pos.y = Args[2] - 1; //l << " y coord: " << color::yellow << mev.pos.y << color::r << "|" << args_[2] << l;
-    mev.DXY = mev.Pos - prev_mev.Pos;
-    prev_mev.Pos = mev.Pos;
+    // Le survol sans bouton est ignoré en aval : ne pas polluer DXY/prev.
+    const bool hover = motion && !wheel_event && button == 3;
+    if (!hover) {
+        mev.DXY = mev.Pos - prev_mev.Pos;
+        prev_mev.Pos = mev.Pos;
+    }
     //mev = mev & prev_mev;
 
     return {rem::code::Ready,mev};

@@ -620,13 +620,19 @@ bool desktop::handle_mouse(event& ev) {
     // Le parseur souris distingue presse/motion (Pressed == true, trame 'M')
     // et relâchement (Pressed == false, trame 'm') ; les bits Button restent
     // positionnés dans les deux cas, donc Pressed est le discriminant.
-    const bool left_down = mev.Pressed && mev.Button.Left == 1;
-    const bool any_button_down = mev.Pressed
+    // La molette (Wheel != none) n'est jamais un bouton appuyé : elle est
+    // simplement propagée au widget sous le curseur.
+    const bool wheel_event = mev.is_wheel();
+    const bool left_down = !wheel_event && mev.Pressed && mev.Button.Left == 1;
+    const bool any_button_down = !wheel_event && mev.Pressed
         && (mev.Button.Left == 1 || mev.Button.Mid == 1 || mev.Button.Right == 1);
 
     // Un déplacement en cours est prioritaire : la souris peut sortir des
-    // limites de la fenêtre pendant le drag.
+    // limites de la fenêtre pendant le drag. La molette ne l'interrompt pas.
     if (m_drag.active) {
+        if (wheel_event) {
+            return true;
+        }
         if (left_down) {
             update_window_drag(mev.Pos);
             return true;

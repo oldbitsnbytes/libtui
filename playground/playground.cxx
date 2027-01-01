@@ -13,6 +13,21 @@
 using namespace sl;
 using namespace sl::tui;
 
+namespace {
+
+const char* wheel_name(input::mouse::wheel wheel) noexcept {
+    switch (wheel) {
+        case input::mouse::wheel::up:    return "up";
+        case input::mouse::wheel::down:  return "down";
+        case input::mouse::wheel::left:  return "left";
+        case input::mouse::wheel::right: return "right";
+        case input::mouse::wheel::none:  break;
+    }
+    return "none";
+}
+
+} // namespace
+
 /// Widget de démonstration du palier : création, dessin via canvas::painter,
 /// mise à jour par invalidation et rendu à travers la chaîne application.
 class playground_widget : public sl::tui::widget {
@@ -93,6 +108,8 @@ bool playground::on_event(sl::tui::event& ev) {
                       << " M" << static_cast<int>(mev.Button.Mid)
                       << " R" << static_cast<int>(mev.Button.Right)
                       << " pressed=" << (mev.Pressed ? "true" : "false")
+                      << " motion=" << (mev.Moved ? "true" : "false")
+                      << " wheel=" << wheel_name(mev.Wheel)
                       << " state=S" << static_cast<int>(mev.State.Shift)
                       << " A" << static_cast<int>(mev.State.Alt)
                       << " W" << static_cast<int>(mev.State.Win)

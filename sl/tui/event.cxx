@@ -170,6 +170,12 @@ std::pair<rem::code, event> event::parse_mouse_input(tui::console::cin &cinput) 
         log::write << rem::Rejected << log::eol;
         return {code, event{}};
     }
+    // Ne pas traiter le simple survol (mouvement sans bouton appuyé) :
+    // en SSH un flux de motion continu noierait la boucle d'événements.
+    // Le buffer est déjà consommé ; l'événement vide est ignoré par l'input_thread.
+    if (mouse.Moved && !mouse.has_button()) {
+        return {rem::Ready, event{}};
+    }
     return {rem::Ready, event{mouse}};
 }
 } // namespace sl::tui

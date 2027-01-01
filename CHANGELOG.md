@@ -30,6 +30,7 @@ Toutes les évolutions notables de `libtui` sont consignées ici.
 - `README.md` : section de démonstration retirée et documentation recentrée sur `playground` et le développement par paliers.
 
 ### Corrigé
+- `application::request_quit()` : sémantique de requête respectée — la méthode ne fait que lever le drapeau `m_quit_requested` (suppression de l'appel direct à `m_loop.stop()` / `event_queue::close()`). La boucle constate la requête après l'événement courant, puis `application::run()` effectue l'arrêt réel via `stop()` ; `event_queue::close()` n'est plus appelé deux fois.
 - `application` : instanciation correcte des membres dépendants (`event_queue`, `event_loop`, `input_thread`, `renderer`, `desktop`), codes de sortie et arrêt propre du ticker/input/console.
 - `modules/libsl/CMakeLists.txt` : retrait d'une entrée accidentelle des fichiers `application.*` dans la cible `sl` (ils appartiennent uniquement à la cible `tui`).
 - Chasse aux bugs **Clamp/Clip/Oob** — lot 1, `rect` (`sl/tui/rect.h/.cxx`) :

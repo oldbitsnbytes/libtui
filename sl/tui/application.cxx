@@ -187,7 +187,6 @@ rem::code application::stop() {
 
 void application::request_quit() noexcept {
     m_quit_requested.store(true, std::memory_order_release);
-    m_loop.stop();
 }
 
 bool application::on_event(event& ev) {

@@ -91,7 +91,8 @@ public:
     /// Stops threads, closes the event queue and restores the terminal.
     rem::code stop();
 
-    /// Requests a clean shutdown (thread-safe; also wakes a blocked loop).
+    /// Requests a clean shutdown (thread-safe): only sets the quit flag.
+    /// The event loop observes it after the current event and exits cleanly.
     void request_quit() noexcept;
     [[nodiscard]] bool quit_requested() const noexcept {
         return m_quit_requested.load(std::memory_order_acquire);

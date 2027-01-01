@@ -18,6 +18,7 @@ Toutes les évolutions notables de `libtui` sont consignées ici.
 - Traversal focus clavier par défaut dans `desktop::handle_key` : `Tab` → `focus_next()`, `Shift+Tab` → `focus_previous()`, uniquement si le widget focalisé (ou la chaîne de parents) n'a pas consommé la touche. Les applications qui gèrent déjà Tab elles-mêmes (comme la démo) consomment l'événement avant ce repli, sans double changement.
 
 ### Modifié
+- `event_loop` / `event_queue` : instrumentation du callstack via `log::enter()` dans `event_loop::run()` (« event_loop start: »), `event_loop::stop()` (« event_loop stop ») et `event_queue::close()` (« closing... ») ; `close()` journalise aussi « Notify all: » avant `notify_all()`, avec includes explicites `<sl/log.h>`.
 - `canvas` : `at()` remplacé par `to()` retournant `std::pair<rem::code, tcell::iterator>` ; `allocate()` renommé `init()` (`std::ranges::fill`) ; contrôles de bornes et codes retour corrigés dans `line()`, `painter::clear()`, `painter::to()` et `canvas::to()` ; les appels de la démo passent par un helper `put_cell()`.
 - `colors_db` : thème `C64`, fond des états `Focused`/`Disabled`/`Selected`/`Pressed`/`Released`/`ToggledOn`/`ToggledOff`/`Active`/`Inactive`/`Opened` passé de `White` à `DarkSeaGreen`.
 - `README.md` : mise à jour en anglais de l'état du projet et de l'architecture (application, canvas Braille, playground, exemple `application`, feuille de route).

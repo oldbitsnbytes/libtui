@@ -1,4 +1,5 @@
 #include <sl/tui/event_loop.h>
+#include <sl/log.h>
 
 namespace sl::tui {
 
@@ -6,6 +7,7 @@ event_loop::event_loop(event_queue& events) : m_events(events) {}
 
 rem::code event_loop::run(const handler& on_event) {
     bool expected = false;
+    auto _ = log::enter("event_loop start:");
     if (!m_running.compare_exchange_strong(expected, true, std::memory_order_acq_rel)) {
         return rem::code::Blocked;
     }
@@ -29,6 +31,7 @@ rem::code event_loop::run(const handler& on_event) {
 }
 
 void event_loop::stop() {
+    auto _ = log::enter("event_loop stop");
     m_running.store(false, std::memory_order_release);
     m_events.close();
 }

@@ -1,4 +1,5 @@
 #include <sl/tui/event_queue.h>
+#include <sl/log.h>
 #include <utility>
 
 namespace sl::tui {
@@ -72,10 +73,12 @@ bool event_queue::closed() const {
 }
 
 void event_queue::close() {
+    auto _ = log::enter("closing...");
     {
         std::lock_guard lock(m_mutex);
         m_closed = true;
     }
+    log::info << color::Lime << "Notify all:" << color::Z << log::eol;
     m_cv.notify_all();
 }
 

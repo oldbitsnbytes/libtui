@@ -6,11 +6,13 @@ int main()
 {
     playground pg;
 
-    auto started = pg.start_log_thread();
-    std::cout << started << std::endl;
+    const auto started = pg.start_log_thread();
+    const auto result = pg.run();
+    const auto stopped = pg.end_log_thread();
 
-    auto stopped = pg.end_log_thread();
+    std::cout << started << std::endl;
+    std::cout << result << std::endl;
     std::cout << stopped << std::endl;
 
-    return (started == rem::Ready && stopped == rem::Done) ? 0 : 1;
+    return (started == rem::Ready && result == rem::code::Ok && stopped == rem::Done) ? 0 : 1;
 }

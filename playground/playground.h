@@ -10,4 +10,7 @@
 class playground : public sl::tui::application {
 public:
     playground();
+
+protected:
+    bool on_event(sl::tui::event& ev) override;
 };

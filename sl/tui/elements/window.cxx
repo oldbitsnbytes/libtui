@@ -22,6 +22,41 @@
 
 namespace sl::tui {
 
+namespace {
+
+bool is_wide_head(const tcell& cell) {
+    if (cell.is_skip() || cell.source_tag() != tcell::Img) {
+        return false;
+    }
+    const auto index = static_cast<std::size_t>(cell.d & tcell::CharMask);
+    return index < glyph::table.size() && glyph::table[index].width > 1;
+}
+
+void replace_with_space(tcell& cell) {
+    tcell blank{' '};
+    blank << cell.colors();
+    cell = blank;
+}
+
+// Nettoie les demi-glyphes larges coupés par le bord du rect copié : une Skip
+// sans tête ou une tête large sans cellule Skip devient un espace pour ne pas
+// laisser de paire incohérente dans le canvas cible.
+void sanitize_row(tcell* row, int width) {
+    for (int x = 0; x < width; ++x) {
+        if (row[x].is_skip()) {
+            if (x == 0 || !is_wide_head(row[x - 1])) {
+                replace_with_space(row[x]);
+            }
+        } else if (is_wide_head(row[x])) {
+            if (x + 1 >= width || !row[x + 1].is_skip()) {
+                replace_with_space(row[x]);
+            }
+        }
+    }
+}
+
+} // namespace
+
 window::window() : widget() {
     apply_window_flags();
 }
@@ -133,6 +168,8 @@ rem::code window::composite(canvas& target, const point& origin) {
         return rem::code::Empty;
     }
 
+    bool left_adjusted = false;
+    bool right_adjusted = false;
     for (int y = dst.a.y; y <= dst.b.y; ++y) {
         const int sy = y - origin.y;
         const int sx = dst.a.x - origin.x;
@@ -141,9 +178,38 @@ rem::code window::composite(canvas& target, const point& origin) {
         const auto out = target.buffer.begin()
             + static_cast<std::ptrdiff_t>(y) * target.width + dst.a.x;
         std::copy_n(src, dst.width, out);
+        auto* row = &(*out);
+        sanitize_row(row, dst.width);
+
+        // Les paires larges peuvent aussi chevaucher les bords du rect copié :
+        // si la copie a écrasé la moitié d'une paire déjà présente dans la
+        // cible, neutraliser la moitié restante pour garder un buffer cohérent.
+        auto* target_row = target.buffer.data()
+            + static_cast<std::ptrdiff_t>(y) * target.width;
+        if (dst.a.x > 0
+            && is_wide_head(target_row[dst.a.x - 1])
+            && !target_row[dst.a.x].is_skip()) {
+            replace_with_space(target_row[dst.a.x - 1]);
+            left_adjusted = true;
+        }
+        if (dst.b.x + 1 < target.width && target_row[dst.b.x + 1].is_skip()) {
+            replace_with_space(target_row[dst.b.x + 1]);
+            right_adjusted = true;
+        }
     }
 
-    target.dirty_areas.push_back(dst);
+    // Inclure dans la zone sale les cellules voisines neutralisées hors du
+    // rect copié, sinon un renderer sur dirty_areas ne les rafraîchirait pas.
+    rect dirty = dst;
+    if (left_adjusted && dirty.a.x > 0) {
+        --dirty.a.x;
+        ++dirty.width;
+    }
+    if (right_adjusted && dirty.b.x + 1 < target.width) {
+        ++dirty.b.x;
+        ++dirty.width;
+    }
+    target.dirty_areas.push_back(dirty);
     return rem::code::Ok;
 }
 

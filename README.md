@@ -10,7 +10,7 @@ Standalone C++23 **TUI (Text User Interface)** framework for POSIX/ANSI terminal
 The TUI foundation is operational and covers:
 
 - **32-bit `tcell`** with a closed referential: low byte = ASCII code or index into a tagged glyph catalog, fg/bg bytes = 8-bit palette, high byte = source tags + attributes.
-- **Canvas / painter**: 2D buffer of `tcell`, painting via `painter` (`<<` strings, colors, glyphs, frames), dirty areas (`dirty_areas`), and Braille pseudo-pixel addressing (`get_pixel()` / `set_pixel()`, 2×4 dots per cell).
+- **Canvas / painter**: 2D buffer of `tcell`, painting via `painter` (`<<` strings, colors, glyphs, frames) with clipped wide-glyph pairs, dirty areas (`dirty_areas`), and Braille pseudo-pixel addressing (`get_pixel()` / `set_pixel()`, 2×4 dots per cell).
 - **Widget hierarchy**: `widget` (base of all elements), `window` (top-level/floating with private backbuffer), `desktop` (standalone root compositor).
 - **`desktop` compositor**: window z-order management, keyboard focus, activation, mouse hit-testing, event propagation, composition, and minimal dirty rect computation by comparing `tcell::d`.
 - **`application` lifecycle**: orchestrates `console`, `event_queue`, `input_thread`, `event_loop`, `renderer`/worker pool, `desktop`, and an optional message ticker, with `setup()` / `on_event()` / `on_tick()` / `teardown()` hooks and clean `run()` / `stop()` / `request_quit()` handling; `start_log_thread()` / `end_log_thread()` open and cleanly stop the application's own `application.log` logger.
@@ -164,7 +164,7 @@ The lower-level pieces remain available (`event_queue`, `input_thread`, `event_l
 
 Development is now driven by `playground`, the repository's only executable: features are added milestone by milestone, and a new milestone is started only after the bugs of the previous one are fixed.
 
-- **Playground milestones**: the current milestone covers creating a custom widget, drawing it with `canvas::painter`, invalidating it on update, rendering it through the desktop/renderer chain, and logging keyboard and mouse events (press, drag and wheel; hover motion is ignored) while forwarding mouse input to the desktop (using `log::enter()` scopes so log indentation reflects the call stack). Next: fix `canvas::painter`, clipping and renderer bugs exposed by this chain, then extend to resize handling, windows and interactive behaviors.
+- **Playground milestones**: the current milestone covers creating a custom widget, drawing it with `canvas::painter`, invalidating it on update, rendering it through the desktop/renderer chain, and logging keyboard and mouse events (press, drag and wheel; hover motion is ignored) while forwarding mouse input to the desktop (using `log::enter()` scopes so log indentation reflects the call stack). The `canvas::painter`, clipping (including wide glyph pairs and terminal geometry) and renderer bugs exposed by this chain have been fixed; next: extend to resize handling, windows and interactive behaviors.
 - **Canvas**: deepen, refine and redesign.
 - **Widgets**: all widgets are roughly at the beginning; no definitive design yet.
 - **Glyph catalogs**:

@@ -94,6 +94,7 @@ rem::code console::set_cursor_visibility(cursor_visibility _visibility) {
 // }
 
 rem::code console::sync_geometry() {
+    auto _ = log::enter("console::sync_geometry");
     winsize win{};
     ioctl(fileno(stdout), TIOCGWINSZ, &win);
     if((!win.ws_col)||(!win.ws_row)) {
@@ -101,7 +102,9 @@ rem::code console::sync_geometry() {
         return rem::Invalid;
     }
 
-    cwindow = {point{0,0}, point{win.ws_col, win.ws_row}};
+    // Le constructeur rect(point, point) est inclusif (b = ws_col) et ajoutait
+    // donc une colonne/ligne fantôme : le renderer écrivait hors du terminal.
+    cwindow = rect{0, 0, static_cast<int>(win.ws_col), static_cast<int>(win.ws_row)};
 
     // debug or info:
     log::info << rem::this_location() << log::eol;

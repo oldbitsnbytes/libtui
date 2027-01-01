@@ -86,8 +86,19 @@ std::string tcell::utf_str() const {
     switch (source_tag()) {
     case Img:
         return render_glyph();
-    case Frame:
-        return border_glyphes_set()[box_index()];
+    case Frame: {
+        // Accès sûr au catalogue de cadres : un index invalide ou une entrée
+        // absente (pointeur nul après construction d'un frame_weight non mappé)
+        // ne doit jamais lever dans le renderer (workers) ni construire une
+        // std::string depuis nullptr.
+        const u32 index = d & CharMask;
+        if (index > static_cast<u32>(border_glyphes_set::DownTowardsUp)) {
+            return {};
+        }
+        static const border_glyphes_set frames{};
+        const char* glyph = *frames.seg_data[index];
+        return glyph ? std::string(glyph) : std::string{};
+    }
     case Braille:
         return braille_wchar();
     case Accent:

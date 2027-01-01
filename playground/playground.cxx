@@ -8,6 +8,7 @@
 
 #include <format>
 #include <string>
+#include <string_view>
 #include <utility>
 
 using namespace sl;
@@ -56,9 +57,37 @@ public:
         (void)rc;
         painter << m_colors;
         painter.clear();
-        painter << rect{0, 0, area.width, area.height};
-        painter << point{1, 1};
-        painter << m_text;
+
+        // Le painter est ancré sur `clip` : convertir la géométrie du widget
+        // (exprimée dans le canvas cible) en coordonnées locales au clip, sans
+        // quoi le cadre et le texte se décaleraient dès que le widget est
+        // partiellement clippé.
+        const point clip_origin{clip.a.x, clip.a.y};
+        painter << rect{
+            area.a.x - clip_origin.x,
+            area.a.y - clip_origin.y,
+            area.width,
+            area.height
+        };
+
+        const point text_abs{area.a.x + 1, area.a.y + 1};
+        int text_x = text_abs.x - clip_origin.x;
+        const int text_y = text_abs.y - clip_origin.y;
+        std::size_t skip = 0;
+        if (text_x < 0) {
+            skip = static_cast<std::size_t>(-text_x);
+            text_x = 0;
+        }
+        if (text_y >= 0 && text_y < painter.geometry.height
+            && text_x < painter.geometry.width
+            && skip < m_text.size()) {
+            // Ne pas laisser l'écriture row-major déborder sur la ligne
+            // suivante lorsque le clip coupe le texte à droite.
+            const auto available = static_cast<std::size_t>(
+                painter.geometry.width - text_x);
+            painter << point{text_x, text_y};
+            painter << std::string_view(m_text).substr(skip, available);
+        }
         target.release_painter(painter);
 
         log::debug << "playground_widget: painted area=" << area.ToString()

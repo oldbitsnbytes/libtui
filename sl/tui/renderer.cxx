@@ -41,6 +41,24 @@ bool clip_row_span(const canvas& frame, const rect& area, int y0, int y1,
     return x0 <= x1 && first_y <= last_y;
 }
 
+bool is_wide_head(const tcell& cell) {
+    if (cell.is_skip() || cell.source_tag() != tcell::Img) {
+        return false;
+    }
+    const auto index = static_cast<std::size_t>(cell.d & tcell::CharMask);
+    return index < glyph::table.size() && glyph::table[index].width > 1;
+}
+
+std::string display_text(const tcell& cell) {
+    std::string text = *cell;
+    if (text.empty()) {
+        // Cellule invalide / catalogue vide (ex. Accent) : toujours réserver une
+        // colonne pour ne pas décaler la suite de la ligne.
+        text = " ";
+    }
+    return text;
+}
+
 void encode_rows(const canvas& frame, const rect& area, int y0, int y1, std::string& out) {
     int x0 = 0, x1 = -1, first_y = 0, last_y = -1;
     if (!clip_row_span(frame, area, y0, y1, x0, x1, first_y, last_y)) {
@@ -48,53 +66,96 @@ void encode_rows(const canvas& frame, const rect& area, int y0, int y1, std::str
     }
 
     for (int y = first_y; y <= last_y; ++y) {
-        append_cursor(out, x0, y);
-        bool have_color = false;
-        color::pair current{};
-        int terminal_x = x0;
         const auto row_base = static_cast<std::size_t>(y) * static_cast<std::size_t>(frame.width);
 
-        for (int x = x0; x <= x1; ++x) {
-            const tcell& cell = frame.buffer[row_base + static_cast<std::size_t>(x)];
-            if (cell.is_skip()) {
-                continue;
+        // Étend le clip horizontal d'une colonne si nécessaire pour inclure la
+        // paire complète d'un glyphe large qui chevauche la zone sale (sinon un
+        // demi-glyphe serait écrit ou laissé obsolète).
+        int row_x0 = x0;
+        int row_x1 = x1;
+        if (row_x0 > 0
+            && is_wide_head(frame.buffer[row_base + static_cast<std::size_t>(row_x0 - 1)])) {
+            --row_x0;
+        }
+        if (row_x1 + 1 < frame.width) {
+            const auto& last = frame.buffer[row_base + static_cast<std::size_t>(row_x1)];
+            const auto& next = frame.buffer[row_base + static_cast<std::size_t>(row_x1 + 1)];
+            if (is_wide_head(last) || next.is_skip()) {
+                ++row_x1;
             }
-            if (terminal_x != x) {
-                append_cursor(out, x, y);
-                terminal_x = x;
-            }
+        }
 
-            const auto cp = cell.colors();
+        append_cursor(out, row_x0, y);
+        bool have_color = false;
+        color::pair current{};
+        int terminal_x = row_x0;
+
+        const auto apply_colors = [&](color::pair cp) {
             if (!have_color) {
                 out += color::ansi::pair(cp);
                 current = cp;
                 have_color = true;
-            } else if (cp != current) {
-                if (current.Fg != cp.Fg) {
-                    out += color::ansi::fg(cp.Fg);
+                return;
+            }
+            if (cp == current) {
+                return;
+            }
+            if (current.Fg != cp.Fg) {
+                out += color::ansi::fg(cp.Fg);
+            }
+            if (current.Bg != cp.Bg) {
+                out += color::ansi::bg(cp.Bg);
+            }
+            current = cp;
+        };
+
+        const auto emit = [&](int x, color::pair cp, const std::string& text) {
+            if (terminal_x != x) {
+                append_cursor(out, x, y);
+            }
+            apply_colors(cp);
+            out += text;
+        };
+
+        for (int x = row_x0; x <= row_x1; ++x) {
+            const tcell& cell = frame.buffer[row_base + static_cast<std::size_t>(x)];
+            if (cell.is_skip()) {
+                // Seule la cellule fantôme qui suit immédiatement une tête
+                // large valide est muette ; une Skip orpheline est rendue par un
+                // espace pour conserver l'alignement et effacer l'ancien contenu.
+                const bool consumed_by_wide = x > row_x0
+                    && is_wide_head(frame.buffer[row_base + static_cast<std::size_t>(x - 1)]);
+                if (consumed_by_wide) {
+                    continue;
                 }
-                if (current.Bg != cp.Bg) {
-                    out += color::ansi::bg(cp.Bg);
-                }
-                current = cp;
+                emit(x, cell.colors(), " ");
+                terminal_x = x + 1;
+                continue;
             }
 
-            out += *cell;
-
-            int advance = 1;
-            if (x + 1 < frame.width) {
-                const tcell& next = frame.buffer[row_base + static_cast<std::size_t>(x + 1)];
-                if (next.is_skip()) {
-                    advance = 2;
+            if (is_wide_head(cell)) {
+                const bool fits = x + 1 <= row_x1
+                    && x + 1 < frame.width
+                    && frame.buffer[row_base + static_cast<std::size_t>(x + 1)].is_skip();
+                if (fits) {
+                    emit(x, cell.colors(), display_text(cell));
+                    terminal_x = x + 2;
+                } else {
+                    emit(x, cell.colors(), " ");
+                    terminal_x = x + 1;
                 }
+                continue;
             }
-            terminal_x = x + advance;
+
+            emit(x, cell.colors(), display_text(cell));
+            terminal_x = x + 1;
         }
         out += color::ansi::reset();
     }
 }
 
 rem::code write_all(int fd, std::string_view data) {
+    auto _ = log::enter("renderer::write_all");
     while (!data.empty()) {
         const ssize_t written = ::write(fd, data.data(), data.size());
         if (written < 0) {

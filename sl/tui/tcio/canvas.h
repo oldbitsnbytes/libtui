@@ -92,6 +92,7 @@ struct  canvas {
         painter& home();
 
         painter& operator << (const tcell& _cell);
+        painter& operator << (char _ch);
         painter& operator << (const tcell::string& _str);
         painter& operator << (const char* _str);
         painter& operator << (const std::string& _str);
@@ -115,7 +116,11 @@ struct  canvas {
     };
 
     rem::code init();
+    /// Réinitialise le buffer à la taille courante (dimensions négatives ramenées à 0).
+    /// @note `resize(int _wh)` redimensionne en carré `_wh x _wh` (compatibilité ASCII) ;
+    ///       `resize(int width, int height)` redimensionne explicitement.
     rem::code resize(int _wh);
+    rem::code resize(int _width, int _height);
     std::pair<rem::code,painter&> new_painter(rect _dims);
     rem::code   release_painter(painter& _painter);
     tcell::iterator operator [](point _pt);

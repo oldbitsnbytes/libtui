@@ -32,6 +32,7 @@ Toutes les évolutions notables de `libtui` sont consignées ici.
 - `README.md` : section « What remains to be done » actualisée (paliers `playground`, tests à intégrer, cycle de vie `application`, canvas/widgets/glyphes/TRGB, documentation).
 
 ### Corrigé
+- Cycle de vie du logger / use-after-free à la destruction (rapport Valgrind : 198 erreurs, 0 fuite) : `application` déclare désormais `m_log` en premier membre pour qu'il soit détruit après `m_desktop`/`m_console` (les destructeurs `sl::object`/widgets peuvent encore journaliser), et `libsl` nettoie `log::out_file` dans `log::~log()` avec gardes nulles dans `log::entry::operator<<(log::ctrl)` et `log::open()/stop()/close()`. Valgrind : `0 errors`, `0 bytes in 0 blocks` en sortie.
 - `application::request_quit()` : sémantique de requête respectée — la méthode ne fait que lever le drapeau `m_quit_requested` (suppression de l'appel direct à `m_loop.stop()` / `event_queue::close()`). La boucle constate la requête après l'événement courant, puis `application::run()` effectue l'arrêt réel via `stop()` ; `event_queue::close()` n'est plus appelé deux fois.
 - `application` : instanciation correcte des membres dépendants (`event_queue`, `event_loop`, `input_thread`, `renderer`, `desktop`), codes de sortie et arrêt propre du ticker/input/console.
 - `modules/libsl/CMakeLists.txt` : retrait d'une entrée accidentelle des fichiers `application.*` dans la cible `sl` (ils appartiennent uniquement à la cible `tui`).

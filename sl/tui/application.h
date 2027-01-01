@@ -127,6 +127,10 @@ private:
     void start_ticker();
     void stop_ticker();
 
+    /// Doit rester le premier membre : détruit en dernier, il reste valide
+    /// pendant la destruction des autres membres (desktop/widgets, console...).
+    class log m_log{"application"};
+
     sl::tui::console m_console;
     event_queue m_events;
     event_loop m_loop;
@@ -147,7 +151,6 @@ private:
     bool m_setup_done{false};
 
     static application* _app;
-    class log m_log{"application"};
 };
 
 } // namespace sl::tui

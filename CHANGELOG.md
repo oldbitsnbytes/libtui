@@ -28,6 +28,7 @@ Toutes les évolutions notables de `libtui` sont consignées ici.
 ### Supprimé
 - Dossier `examples/` (`examples/demo.cxx`) supprimé, ainsi que la cible `libtui_demo`, l'exécutable `libtui-demo` et l'option CMake `LIBTUI_BUILD_DEMO`. `playground` devient le seul exécutable du projet.
 - `README.md` : section de démonstration retirée et documentation recentrée sur `playground` et le développement par paliers.
+- `README.md` : section « What remains to be done » actualisée (paliers `playground`, tests à intégrer, cycle de vie `application`, canvas/widgets/glyphes/TRGB, documentation).
 
 ### Corrigé
 - `application::request_quit()` : sémantique de requête respectée — la méthode ne fait que lever le drapeau `m_quit_requested` (suppression de l'appel direct à `m_loop.stop()` / `event_queue::close()`). La boucle constate la requête après l'événement courant, puis `application::run()` effectue l'arrêt réel via `stop()` ; `event_queue::close()` n'est plus appelé deux fois.

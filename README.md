@@ -162,17 +162,20 @@ The lower-level pieces remain available (`event_queue`, `input_thread`, `event_l
 
 ## What remains to be done
 
-- **`canvas` class**: deepen, refine and redesign.
-- **Widgets**: All widgets are roughly at the beginning. No definitive design yet.
+Development is now driven by `playground`, the repository's only executable: features are added milestone by milestone, and a new milestone is started only after the bugs of the previous one are fixed.
+
+- **Playground milestones**: extend the current minimal application (logger, console/threads, wait for a key, log it, quit) step by step — keyboard and mouse event reporting, resize handling, rendered desktop surface, windows/widgets, then interactive behaviors — using `log::enter()` scopes so the log indentation reflects the call stack.
+- **Canvas**: deepen, refine and redesign.
+- **Widgets**: all widgets are roughly at the beginning; no definitive design yet.
 - **Glyph catalogs**:
   - add the `accent_fr` catalog and wire up the `Accent` tag;
   - integrate `unicode_glyphs_table.i.h` and leverage `width`/`Skip` for wide glyphs;
   - build higher-level **braille pseudo-pixel** widgets/overlays on top of `canvas::get_pixel()` / `canvas::set_pixel()`.
 - **`TRGB`**: decide its fate (uncontrolled experiment, no 24-bit RGB payload in a 32-bit cell): isolate it, remove it, or define a compatible format.
-  - Actually used to indicate to use the RGB components of the xTerm256 colors table instead of the index number of the xTerm256.  
-- **Tests**: Eventually, integrate the runtime tests into the repository (CMake/CTest) and broaden coverage (widgets, rendering, input, resize, edge cases).
-- **Application lifecycle**: refine dimension/resize handling, command/quit integration, and stabilization of the public `application` API.
-- **Documentation**: usage examples, guide to creating widgets and themes.
+  - Actually used to indicate to use the RGB components of the xTerm256 colors table instead of the index number of the xTerm256.
+- **Tests**: keep milestone tests in `playground`; port and broaden the legacy runtime tests from `/tmp/opencode` (foundations, `tcell`, `colors_db`, `widget`/`window`, `desktop`, event loop, rendering, input, resize, threading) into the repository, with CMake/CTest integration where relevant.
+- **Application lifecycle**: refine dimension/resize handling and command integration, and stabilize the public `application` API (logger lifecycle, clean thread shutdown, separation of `request_quit()` and `stop()`).
+- **Documentation**: usage examples, a guide to creating widgets and themes, and documentation of the milestone workflow.
 
 ## Repository layout
 

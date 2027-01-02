@@ -3,6 +3,7 @@
 
 #include <sl/tui/tcio/console.h>
 #include <sys/eventfd.h>
+#include <algorithm>
 #include <cerrno>
 #include <cstring>
 
@@ -56,11 +57,26 @@ int console::cin::to_read() {
 }
 
 rem::code console::cin::read_bytes(int n) {
+    auto _ = log::enter("console::cin::read_bytes");
     log::debug << rem::this_location() << log::eol;
     log::write << " reading: " << color::LightCyan3 << n << color::R << " byte(s)" << log::eol;
-    if (n > bytes_to_read) {
+    if (n <= 0 || n > bytes_to_read || n > capacity - size) {
         state = rem::Rejected;
         return rem::code::Rejected;
+    }
+
+    // Le tampon est contigu : lorsque `tail` atteint la fin de l'allocation,
+    // compacter les octets non consommés au début avant d'écrire. Sans cela,
+    // la lecture finissait par écrire hors du tableau après quelques frappes.
+    if (tail + n > capacity) {
+        if (head > 0) {
+            std::memmove(data, data + head, static_cast<std::size_t>(size));
+            head = 0;
+            tail = size;
+        } else {
+            state = rem::Rejected;
+            return rem::code::Rejected;
+        }
     }
 
     int bytes_read = static_cast<int>(::read(m_fd, data + tail, n));
@@ -70,12 +86,81 @@ rem::code console::cin::read_bytes(int n) {
     }
     tail += bytes_read;
     size += bytes_read;
-    free -= bytes_read;
+    free = capacity - size;
     bytes_to_read -= bytes_read;
     state = bytes_to_read <= 0 ? rem::Ready : rem::NotReady;
     //log::debug << rem::this_location() << log::eol;
     log::write << color::LightCyan3 << sl::string::bytes(data + head, tail-head) << color::R << log::eol;
     return state;
+}
+
+console::cin::utf8_result console::cin::peek_utf8() const noexcept {
+    if (!data || size <= 0) {
+        return {rem::Empty, 0, 0};
+    }
+
+    const auto* p = data + head;
+    const auto available = size;
+    const u8 first = p[0];
+
+    // ASCII : un octet, y compris les contrôles (ENTER, TAB, ESC...).
+    if (first < 0x80) {
+        return {rem::Ready, static_cast<u32>(first), 1};
+    }
+
+    int length = 0;
+    u32 minimum = 0;
+    u32 codepoint = 0;
+
+    if (first >= 0xC2 && first <= 0xDF) {
+        length = 2;
+        minimum = 0x80;
+        codepoint = first & 0x1F;
+    } else if (first >= 0xE0 && first <= 0xEF) {
+        length = 3;
+        minimum = 0x800;
+        codepoint = first & 0x0F;
+    } else if (first >= 0xF0 && first <= 0xF4) {
+        length = 4;
+        minimum = 0x10000;
+        codepoint = first & 0x07;
+    } else {
+        // Continuation isolée, préfixe 0xC0/0xC1 (overlong) ou 0xF5..0xFF.
+        return {rem::Rejected, 0xFFFD, 1};
+    }
+
+    for (int i = 1; i < length; ++i) {
+        if (i >= available) {
+            // Préfixe valide mais tronqué : attendre les octets suivants.
+            return {rem::NotReady, 0, 0};
+        }
+        const u8 next = p[i];
+        if ((next & 0xC0) != 0x80) {
+            // Octet non-continuation : ne consommer que le préfixe invalide
+            // déjà vu pour que l'octet fautif puisse être traité à son tour.
+            return {rem::Rejected, 0xFFFD, i};
+        }
+        codepoint = (codepoint << 6) | (next & 0x3F);
+    }
+
+    if (codepoint < minimum
+        || codepoint > 0x10FFFF
+        || (codepoint >= 0xD800 && codepoint <= 0xDFFF)) {
+        return {rem::Rejected, 0xFFFD, length};
+    }
+    return {rem::Ready, codepoint, length};
+}
+
+console::cin::utf8_result console::cin::read_utf8() noexcept {
+    auto result = peek_utf8();
+    if (result.status == rem::Ready || result.status == rem::Rejected) {
+        const int n = std::min(result.length, size);
+        head += n;
+        size -= n;
+        free = capacity - size;
+        state = size == 0 ? rem::Ready : rem::NotReady;
+    }
+    return result;
 }
 
  console::cin& console::cin::operator>>(u8 &_byte) {
@@ -85,7 +170,7 @@ rem::code console::cin::read_bytes(int n) {
     }
     --size;
     _byte = data[head++];
-    //++free;// Correcte seulement si on implémente un buffer circulaire...
+    free = capacity - size;
     state = size == 0 ? rem::Ready : rem::NotReady;
     return *this;
 }
@@ -153,14 +238,19 @@ console::cin & console::cin::operator>>(char &ch) {
     }
     --size;
     ch = static_cast<char>(data[head++]);
+    free = capacity - size;
+    state = size == 0 ? rem::Ready : rem::NotReady;
     return *this;
 }
 
 void console::cin::clear() {
     bytes_to_read = 0;
-    std::memset(data, 0, capacity);
+    if (data) {
+        std::memset(data, 0, static_cast<std::size_t>(capacity));
+    }
     head = tail = size = 0;
     free = capacity;
+    state = rem::NotReady;
 }
 
 rem::code console::cin::poll() {
@@ -227,13 +317,14 @@ rem::code console::cin::poll() {
 
 
 u8 console::cin::operator[](int i) const {
-    if (i < 0) {
-        if (size)
-            return data[tail-std::abs(i+1)];
-        else
-            return 0;
+    if (!data) {
+        return 0;
     }
-    return data[head+i];
+    const int index = i < 0 ? tail + i + 1 : head + i;
+    if (index < head || index >= head + size) {
+        return 0;
+    }
+    return data[index];
 }
 
 void console::cin::rollback() {

@@ -132,6 +132,17 @@ struct keymap {
     std::string operator()() const;
     explicit operator bool() const{ return mnemonic != keymap::NO_KEY;};
 
+    /// Vrai pour une saisie de caractère imprimable ou de contrôle issu du
+    /// flux UTF-8 (par opposition aux touches spéciales encodées en CSI).
+    [[nodiscard]] bool is_character() const noexcept { return mnemonic == keymap::CHARACTER; }
+    /// Point de code Unicode associé à une touche `CHARACTER` (0 sinon).
+    [[nodiscard]] u32 codepoint() const noexcept {
+        return mnemonic == keymap::CHARACTER ? static_cast<u32>(kcode) : 0;
+    }
+    /// Encodage UTF-8 du caractère pour une touche `CHARACTER`, chaîne vide
+    /// pour une touche spéciale. Un point de code invalide devient U+FFFD.
+    [[nodiscard]] std::string utf8() const;
+
     //using database_map = std::map<keymap::key, keymap>;
     using names_db = std::map<u64,const char*>;
 

@@ -199,6 +199,26 @@ public:
             return m_signal.connect(obj_ptr,func);
         }
 
+        /// Result of decoding one UTF-8 sequence from the buffered input.
+        /// - `Ready`: a complete, valid scalar value was decoded (`length` bytes).
+        /// - `NotReady`: the buffered bytes are a valid but incomplete prefix
+        ///   (no byte is consumed).
+        /// - `Rejected`: the bytes are not valid UTF-8; `codepoint` is U+FFFD
+        ///   and `length` is the number of bytes to skip to make progress.
+        /// - `Empty`: there is no buffered byte.
+        struct utf8_result {
+            rem::code status{rem::Empty};
+            u32       codepoint{0};
+            int       length{0};
+        };
+
+        /// Decodes the next UTF-8 scalar value without consuming bytes.
+        [[nodiscard]] utf8_result peek_utf8() const noexcept;
+        /// Decodes and consumes the next UTF-8 scalar value (invalid bytes are
+        /// consumed as a U+FFFD replacement; incomplete prefixes are left in
+        /// the buffer and reported as `NotReady`).
+        utf8_result read_utf8() noexcept;
+
         rem::code poll();
         void request_stop();
         void reset_stop();

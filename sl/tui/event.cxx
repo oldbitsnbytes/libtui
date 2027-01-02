@@ -134,6 +134,14 @@ std::pair<rem::code, event> event::parse_input(tui::console::cin &cinput) {
     if (!!code)
         return {code, key};
 
+    // Un préfixe UTF-8 incomplet doit attendre la suite sans être confondu
+    // avec une séquence souris (qui commence toujours par ESC).
+    if (code != rem::code::Rejected
+        || cinput.size <= 0
+        || static_cast<u8>(cinput[0]) != 0x1b) {
+        return {code, event{}};
+    }
+
     return parse_mouse_input(cinput);
 }
 

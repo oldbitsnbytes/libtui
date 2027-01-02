@@ -4,7 +4,36 @@
 
 #include <sl/tui/tcio/keymap.h>
 
+#include <format>
+
 namespace sl::input {
+
+namespace {
+
+std::string encode_utf8(u32 cp) {
+    if (cp > 0x10FFFF || (cp >= 0xD800 && cp <= 0xDFFF)) {
+        cp = 0xFFFD;
+    }
+    std::string out;
+    if (cp <= 0x7F) {
+        out.push_back(static_cast<char>(cp));
+    } else if (cp <= 0x7FF) {
+        out.push_back(static_cast<char>(0xC0 | (cp >> 6)));
+        out.push_back(static_cast<char>(0x80 | (cp & 0x3F)));
+    } else if (cp <= 0xFFFF) {
+        out.push_back(static_cast<char>(0xE0 | (cp >> 12)));
+        out.push_back(static_cast<char>(0x80 | ((cp >> 6) & 0x3F)));
+        out.push_back(static_cast<char>(0x80 | (cp & 0x3F)));
+    } else {
+        out.push_back(static_cast<char>(0xF0 | (cp >> 18)));
+        out.push_back(static_cast<char>(0x80 | ((cp >> 12) & 0x3F)));
+        out.push_back(static_cast<char>(0x80 | ((cp >> 6) & 0x3F)));
+        out.push_back(static_cast<char>(0x80 | (cp & 0x3F)));
+    }
+    return out;
+}
+
+} // namespace
 
 
 keymap keymap::none{keymap::NO_KEY, 0};
@@ -221,6 +250,7 @@ keymap keymap::query(std::string_view KName)
 
 std::pair<rem::code, keymap>  keymap::parse(tui::console::cin& cinput)
 {
+    auto _ = log::enter("keymap::parse");
     auto w = cinput.size;
     cinput.drop();
     if (!w)
@@ -229,22 +259,37 @@ std::pair<rem::code, keymap>  keymap::parse(tui::console::cin& cinput)
         return {rem::code::Rejected,none};
     }
 
-    //auto str = String::input({input.Data(),input.Size()});
-    //Log::Debug() << Rem::Fn::Loc << Rem::Fn::Eol << Color::White << "    Buffer size: " << Color::Yellow << input.Size() << " byte(s); " << Color::Lime << str << Color::R << Log::End;
     char byte;
     u64 code=0;
     keymap kb{};
 
-    // Plain (non-escape) input is always a single byte event, even when the
-    // buffer contains several buffered events (fast typing / paste).
-    if (cinput[0] != 0x1b)
+    // Plain (non-escape) input is decoded one character at a time: ASCII is
+    // looked up as before, while non-ASCII characters follow strict UTF-8.
+    if (static_cast<u8>(cinput[0]) != 0x1b)
     {
-        cinput >> byte;
-        if(kb = keymap::query(static_cast<u8>(byte)); !kb){
-            kb.mnemonic = keymap::CHARACTER;
-            kb.kcode = static_cast<u8>(byte);
+        const u8 first = static_cast<u8>(cinput[0]);
+        if (first < 0x80) {
+            cinput >> byte;
+            const u8 value = static_cast<u8>(byte);
+            if (kb = keymap::query(value); !kb) {
+                kb.mnemonic = keymap::CHARACTER;
+                kb.kcode = value;
+            }
+            return {rem::code::Ready, kb};
         }
-        return {rem::code::Ready,kb};
+
+        const auto decoded = cinput.read_utf8();
+        if (decoded.status == rem::code::Ready) {
+            return {rem::code::Ready, keymap{keymap::CHARACTER, decoded.codepoint}};
+        }
+        if (decoded.status == rem::code::Rejected) {
+            log::warning << "keymap::parse: invalid UTF-8 input replaced by U+FFFD"
+                         << log::eol;
+            return {rem::code::Ready, keymap{keymap::CHARACTER, 0xFFFD}};
+        }
+        // Préfixe UTF-8 incomplet : conserver les octets pour la prochaine
+        // lecture (l'appelant fera un rollback / attendra la suite).
+        return {decoded.status, none};
     }
 
     cinput >> byte;
@@ -279,7 +324,30 @@ std::string keymap::name(keymap::key en)
     return KNamesDBs[en];
 }
 
+std::string keymap::utf8() const {
+    if (mnemonic != keymap::CHARACTER) {
+        return {};
+    }
+    return encode_utf8(static_cast<u32>(kcode));
+}
+
 std::string keymap::operator()() const {
+    if (mnemonic == keymap::CHARACTER) {
+        if (kcode <= 0x7F) {
+            return name(mnemonic) + " (" + sl::string::Hex(kcode) + ")";
+        }
+        const auto cp = static_cast<u32>(kcode);
+        const bool printable = cp >= 0x20
+            && cp != 0x7F
+            && !(cp >= 0x80 && cp <= 0x9F)
+            && cp <= 0x10FFFF
+            && !(cp >= 0xD800 && cp <= 0xDFFF);
+        if (printable) {
+            return std::format("Char (U+{:04X} '{}')", cp, utf8());
+        }
+        return std::format("Char (U+{:04X})", cp);
+    }
+
     std::string str = name(mnemonic);
     if(kcode) str += " (" + sl::string::Hex(kcode) + ")";
     return str;

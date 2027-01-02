@@ -11,7 +11,7 @@ The TUI foundation is operational and covers:
 
 - **32-bit `tcell`** with a closed referential: low byte = ASCII code or index into a tagged glyph catalog, fg/bg bytes = 8-bit palette, high byte = source tags + attributes.
 - **Canvas / painter**: 2D buffer of `tcell`, painting via `painter` (`<<` strings, colors, glyphs, frames) with clipped wide-glyph pairs, dirty areas (`dirty_areas`), and Braille pseudo-pixel addressing (`get_pixel()` / `set_pixel()`, 2×4 dots per cell).
-- **Widget hierarchy**: `widget` (base of all elements), `window` (top-level/floating with private backbuffer), `desktop` (standalone root compositor).
+- **Widget hierarchy**: `widget` (base of all elements), `window` (top-level/floating with private backbuffer), `desktop` (standalone root compositor), and `input_field` (first interactive control: single-line, codepoint-aware UTF-8 text entry with a display-column cursor; French accents use the dedicated `accent_fr` catalog, other narrow/wide Unicode glyphs are bridged dynamically with head+`Skip` pairs, plus scrolling, placeholder, password mode and mouse positioning).
 - **`desktop` compositor**: window z-order management, keyboard focus, activation, mouse hit-testing, event propagation, composition, and minimal dirty rect computation by comparing `tcell::d`.
 - **`application` lifecycle**: orchestrates `console`, `event_queue`, `input_thread`, `event_loop`, `renderer`/worker pool, `desktop`, and an optional message ticker, with `setup()` / `on_event()` / `on_tick()` / `teardown()` hooks and clean `run()` / `stop()` / `request_quit()` handling; `start_log_thread()` / `end_log_thread()` open and cleanly stop the application's own `application.log` logger.
 - **Input pipeline**: `console::cin` (dedicated input thread), `keymap`/`mouse` (keyboard/mouse decoding), `event`, `event_queue`, `input_thread`, `event_loop`.
@@ -27,13 +27,13 @@ Development runtime tests cover the foundations, `tcell`, `colors_db`, `widget`/
 | Domain | Main files | Role |
 |---|---|---|
 | Geometry | `sl/tui/point.*`, `sl/tui/rect.*` | Points, dimensions, rectangles, intersection/clipping, iteration. |
-| Cell & glyphs | `sl/tui/tcio/tcell.*` | 32-bit cell, source tags, UTF-8 rendering (ASCII, graphemes, frames, braille). |
+| Cell & glyphs | `sl/tui/tcio/tcell.*`, `sl/tui/tcio/accent_fr.*` | 32-bit cell, source tags, UTF-8 rendering (ASCII, graphemes, frames, braille, dedicated French `accent_fr` catalog). |
 | Surface | `sl/tui/tcio/canvas.*`, `canvas.painter.cxx` | 2D cell buffer, `painter`, dirty areas, Braille pseudo-pixels (`get_pixel`/`set_pixel`). |
 | Terminal | `sl/tui/tcio/console.*` | Termios, geometry, title, cursor, mouse, `console::cin` (poll/eventfd). |
 | Input | `sl/tui/tcio/keymap.*`, `mouse.*` | Keyboard and mouse sequence decoding. |
 | Events | `sl/tui/event.*`, `event_queue.*`, `input_thread.*`, `event_loop.*` | Thread-safe queue, input thread, main loop. |
 | Rendering | `sl/tui/renderer.*`, `sl/tui/thread_pool.*` | ANSI encoding of dirty areas, optional parallel tiles. |
-| Widgets | `sl/tui/elements/widget.*`, `window.*` | Widget tree, relative/absolute geometry, flags, focus, paint/clip, backbuffer. |
+| Widgets | `sl/tui/elements/widget.*`, `window.*`, `input_field.*` | Widget tree, relative/absolute geometry, flags, focus, paint/clip, backbuffer; `input_field` is the single-line UTF-8 text entry control. |
 | Compositor | `sl/tui/elements/desktop.*` | Standalone root: windows, z-order, focus, dispatch, composition, dirty rects, `run()`. |
 | Application | `sl/tui/application.*` | Full application lifecycle: console, input/event loop, renderer pool, desktop, hooks and optional ticker. |
 | Themes | `sl/tui/colors_db.*`, `sl/tui/elements/bitflags.*` | Theme/element/state color database, states/anchors/classes. |
@@ -84,7 +84,7 @@ cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug
 cmake --build build -j
 ```
 
-The repository produces the shared library `libtui` (CMake target `tui`) and `libsl` from `modules/libsl`. It also builds the `playground` development/test executable (target `playground`, disable with `-DLIBTUI_BUILD_PLAYGROUND=OFF`; `playground` derives from `sl::tui::application`, creates and draws a custom `widget` through `canvas::painter`, invalidates/redraws it on key presses via the desktop/renderer chain, logs keyboard and mouse events, and exits cleanly on `q`).
+The repository produces the shared library `libtui` (CMake target `tui`) and `libsl` from `modules/libsl`. It also builds the `playground` development/test executable (target `playground`, disable with `-DLIBTUI_BUILD_PLAYGROUND=OFF`; `playground` derives from `sl::tui::application`, creates and draws a custom `widget` through `canvas::painter`, invalidates/redraws it on key presses via the desktop/renderer chain, logs keyboard and mouse events, and exits cleanly on `q`). The current milestone adds an `input_field` in coexistence with the demo widget: focus it with `Tab` or a left click, type (UTF-8, with horizontal scrolling), press `Enter` to submit the value into the demo widget, and `Escape` to clear focus. Plain `q` quits while the field is unfocused (the initial state), while `Ctrl+Q` quits globally so the letter `q` remains typeable in the field.
 
 > `libsl` requires a `log` instance to exist before any `log::*` use, and its file must be opened explicitly (`open(...)`); `playground` starts and stops it as a minimal test.
 

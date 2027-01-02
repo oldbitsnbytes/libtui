@@ -19,6 +19,7 @@
 #pragma once
 #include <sl/log.h>
 #include <sl/border_glyphes_set.h>
+#include <sl/tui/tcio/accent_fr.h>
 
 namespace sl::tui
 {
@@ -96,7 +97,7 @@ struct tcell {
     std::string       operator-() const;
     [[nodiscard]] U16 Attributes() const;
     tcell&             operator <<(grapheme::value gl);
-    //tcell&             operator <<(accent_fr::value ac);
+    tcell&             operator <<(accent_fr::index ac);
     tcell&             operator << (border_glyphes_set::index fr);
     tcell&             operator <<(color::pair cp);
     tcell&             operator <<(const tcell& ch)

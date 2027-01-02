@@ -341,6 +341,26 @@ canvas::painter & canvas::painter::operator<<(grapheme::value _tag) {
     return *this;
 }
 
+canvas::painter & canvas::painter::operator<<(accent_fr::index _accent) {
+    if (!can_write(*this)) {
+        return *this;
+    }
+
+    const auto index = static_cast<accent_fr::index_t>(_accent);
+    if (index >= accent_fr::count()) {
+        // Index invalide : rester synchronisé avec le flux de cellules.
+        write_source_cell(*this, ' ');
+        ++(*this);
+        return *this;
+    }
+
+    prepare_overwrite(*this);
+    ptr->d &= ~tcell::Skip;
+    (*ptr) << _accent << colors;
+    ++(*this);
+    return *this;
+}
+
 canvas::painter & canvas::painter::operator<<(border_glyphes_set::index _frame) {
     if (!can_write(*this)) {
         return *this;

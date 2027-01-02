@@ -10,9 +10,9 @@ int main()
     const auto result = pg.run();
     const auto stopped = pg.end_log_thread();
 
-    std::cout << started << std::endl;
-    std::cout << result << std::endl;
-    std::cout << stopped << std::endl;
+    std::cout << "started:" << started << std::endl;
+    std::cout << "result: " << result << std::endl;
+    std::cout << "stopped:" << stopped << std::endl;
 
     return (started == rem::Ready && result == rem::code::Ok && stopped == rem::Done) ? 0 : 1;
 }

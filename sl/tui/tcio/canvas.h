@@ -100,6 +100,7 @@ struct  canvas {
         painter& operator << (color::value _color);
         painter& operator << (color::pair _colors);
         painter& operator << (grapheme::value _tag);
+        painter& operator << (accent_fr::index _accent);
         painter& operator << (border_glyphes_set::index _frame);
         painter& operator << (point _pt);       ///< Positionnement &agrave; la valeur de _pt ( en local, assign&eacute; au cursor du rectangle ).
         painter& operator << (rect _rect);      ///< Dessiner un cadre (tux:boxes) dont les dimensions sont données par _rect.

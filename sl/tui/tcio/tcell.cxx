@@ -101,9 +101,13 @@ std::string tcell::utf_str() const {
     }
     case Braille:
         return braille_wchar();
-    case Accent:
-        // Le catalogue accent_fr n'est pas encore importé.
-        return {};
+    case Accent: {
+        // Catalogue français dédié (accent_fr) : l'octet bas indexe une entrée
+        // UTF-8. Un index invalide rend une chaîne vide (le renderer la
+        // remplace par une espace pour conserver l'alignement).
+        const u32 index = d & CharMask;
+        return std::string(accent_fr::utf8(static_cast<accent_fr::index_t>(index)));
+    }
     case ASCII:
     default:
         return std::string(1, ascii());
@@ -174,6 +178,11 @@ tcell& tcell::operator<<(grapheme::value gl) {
 
 tcell& tcell::operator<<(border_glyphes_set::index fr) {
     replace_source(*this, Frame, static_cast<u32>(fr));
+    return *this;
+}
+
+tcell& tcell::operator<<(accent_fr::index ac) {
+    replace_source(*this, Accent, static_cast<u32>(ac));
     return *this;
 }
 

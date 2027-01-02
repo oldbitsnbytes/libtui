@@ -1,6 +1,7 @@
 #include "playground.h"
 
 #include <sl/log.h>
+#include <sl/tui/elements/input_field.h>
 #include <sl/tui/elements/widget.h>
 #include <sl/tui/event.h>
 #include <sl/tui/tcio/canvas.h>
@@ -44,6 +45,14 @@ public:
         m_text = std::format("playground widget - update #{}", m_count);
         invalidate();
         log::info << "playground_widget: invalidated (" << m_text << ")" << log::eol;
+    }
+
+    /// Affiche un message arbitraire (ex. la valeur soumise par l'input_field).
+    void show_message(std::string message) {
+        auto _ = log::enter("playground_widget::show_message");
+        m_text = std::move(message);
+        invalidate();
+        log::info << "playground_widget: message (" << m_text << ")" << log::eol;
     }
 
     void paint(canvas& target, const rect& area, const rect& clip) override {
@@ -105,9 +114,54 @@ playground::playground()
 rem::code playground::setup() {
     auto _ = log::enter("playground::setup");
     m_widget = new playground_widget(&desktop(), "playground_widget", "playground widget - created");
-    const auto rc = m_widget->set_geometry(rect{4, 2, 34, 6});
+    const auto rc = m_widget->set_geometry(rect{4, 2, 40, 6});
     log::info << "playground: widget created geometry=" << m_widget->geometry().ToString()
               << " rc=" << rc << log::eol;
+
+    // Palier input_field : un champ de saisie mono-ligne en coexistence avec
+    // le widget de démonstration. Il démarre non focalisé : Tab ou un clic
+    // gauche lui donne le focus, Entrée soumet la valeur, Échap le retire.
+    m_input = new input_field(&desktop(), "playground_input");
+    const auto input_rc = m_input->set_geometry(rect{4, 9, 70, 1});
+    m_input->set_placeholder("Tab: focus | tapez votre texte | Entree: soumettre | Echap: annuler");
+    m_input->set_max_length(120);
+    m_input->set_on_submit([this](input_field& field) {
+        log::info << "playground: input submit: " << field.text() << log::eol;
+        if (m_widget) {
+            m_widget->show_message(std::format("submit: {}", field.text()));
+        }
+    });
+    m_input->set_on_cancel([this](input_field&) {
+        desktop().clear_focus();
+        log::info << "playground: input cancel -> focus cleared" << log::eol;
+    });
+    log::info << "playground: input_field created geometry="
+              << m_input->geometry().ToString() << " rc=" << input_rc << log::eol;
+
+    // Second champ : mot de passe masqué. Tab fait naviguer entre les deux
+    // contrôles focusables (le widget de démo ne l'est pas).
+    m_password = new input_field(&desktop(), "playground_password");
+    const auto password_rc = m_password->set_geometry(rect{4, 11, 34, 1});
+    m_password->set_placeholder("Mot de passe (Tab pour changer)");
+    m_password->set_password(true);
+    m_password->set_max_length(64);
+    m_password->set_on_submit([this](input_field& field) {
+        // Ne pas journaliser/afficher le secret : seulement sa longueur.
+        log::info << "playground: password submitted (" << field.length()
+                  << " chars)" << log::eol;
+        if (m_widget) {
+            m_widget->show_message(
+                std::format("password: {} chars", field.length()));
+        }
+    });
+    m_password->set_on_cancel([this](input_field&) {
+        desktop().clear_focus();
+        log::info << "playground: password cancel -> focus cleared" << log::eol;
+    });
+    log::info << "playground: password input_field created geometry="
+              << m_password->geometry().ToString() << " rc=" << password_rc
+              << log::eol;
+
     return rc == rem::code::Rejected ? rc : rem::code::Ok;
 }
 
@@ -117,11 +171,34 @@ bool playground::on_event(sl::tui::event& ev) {
         const auto [code, key] = ev.get_key_data();
         if (code == rem::code::Ready) {
             log::info << "playground: key pressed: " << key() << log::eol;
-            if (key.mnemonic == input::keymap::CHARACTER && key.kcode == 'q') {
+
+            // Ctrl+Q reste le raccourci de sortie global, même pendant la saisie.
+            if (key.mnemonic == input::keymap::CTRL_Q) {
                 request_quit();
                 return true;
             }
-            if (m_widget) {
+
+            // q reste saisissable dans n'importe quel champ de saisie focalisé
+            // (texte ou mot de passe) ; hors champ, q quitte l'application.
+            const bool input_focused =
+                dynamic_cast<input_field*>(desktop().focused_widget()) != nullptr;
+
+            // 'q' ne quitte que lorsque le champ de saisie ne capture pas les
+            // frappes : ainsi la lettre 'q' reste saisissable dans le champ.
+            if (!input_focused
+                && key.mnemonic == input::keymap::CHARACTER
+                && key.kcode == 'q') {
+                request_quit();
+                return true;
+            }
+
+            // Route la touche vers le desktop : champ focalisé (édition),
+            // Tab/Shift+Tab (focus), ou bubbling vers les parents.
+            const bool consumed = sl::tui::application::on_event(ev);
+
+            // Comportement du palier précédent : quand aucun contrôle
+            // interactif n'a consommé la touche, le widget de démo réagit.
+            if (!consumed && m_widget) {
                 m_widget->update();
             }
             return true;

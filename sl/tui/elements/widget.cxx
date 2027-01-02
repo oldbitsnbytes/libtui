@@ -59,7 +59,7 @@ rem::code widget::set_geometry(const rect& r) {
         && m_geometry.width == r.width
         && m_geometry.height == r.height;
     if (unchanged) {
-        return rem::code::Ok;
+        return rem::code::Ready;
     }
 
     m_geometry = r;

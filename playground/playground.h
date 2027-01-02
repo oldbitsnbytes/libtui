@@ -4,6 +4,10 @@
 
 class playground_widget;
 
+namespace sl::tui {
+class input_field;
+}
+
 /// Bac à sable de développement libtui.
 ///
 /// Seul exécutable du projet : playground est l'application elle-même et son
@@ -19,4 +23,6 @@ protected:
 
 private:
     playground_widget* m_widget{nullptr};
+    sl::tui::input_field* m_input{nullptr};
+    sl::tui::input_field* m_password{nullptr};
 };

@@ -30,11 +30,13 @@ set(HEADERS
     ${SRC_PREFIX}/elements/widget.h
     ${SRC_PREFIX}/elements/window.h
     ${SRC_PREFIX}/elements/desktop.h
+    ${SRC_PREFIX}/elements/input_field.h
     ${SRC_PREFIX}/tcio/canvas.h
     ${SRC_PREFIX}/tcio/console.h
     ${SRC_PREFIX}/tcio/keymap.h
     ${SRC_PREFIX}/tcio/mouse.h
     ${SRC_PREFIX}/tcio/tcell.h
+    ${SRC_PREFIX}/tcio/accent_fr.h
     ${SRC_PREFIX}/application.h
 )
 
@@ -53,6 +55,7 @@ set(SOURCES
     ${SRC_PREFIX}/elements/widget.cxx
     ${SRC_PREFIX}/elements/window.cxx
     ${SRC_PREFIX}/elements/desktop.cxx
+    ${SRC_PREFIX}/elements/input_field.cxx
     ${SRC_PREFIX}/tcio/canvas.cxx
     ${SRC_PREFIX}/tcio/canvas.painter.cxx
     ${SRC_PREFIX}/tcio/console.cxx
@@ -60,6 +63,7 @@ set(SOURCES
     ${SRC_PREFIX}/tcio/keymap.cxx
     ${SRC_PREFIX}/tcio/mouse.cxx
     ${SRC_PREFIX}/tcio/tcell.cxx
+    ${SRC_PREFIX}/tcio/accent_fr.cxx
     ${SRC_PREFIX}/application.cxx
 
 )
